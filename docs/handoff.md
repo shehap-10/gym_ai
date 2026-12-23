@@ -2,7 +2,7 @@
 
 Date: 2026-12-23
 Branch: `feat/core-schema-auth` (never work on or commit to `main`)
-Status: Phase 1 complete; changes are uncommitted/staged on the branch.
+Status: Phase 1 complete; committed and pushed on `feat/core-schema-auth`.
 
 ## Current State
 
@@ -17,8 +17,8 @@ protection) is implemented and verified.
 - Last quality run: `pnpm verify` passes (`pnpm lint`, `pnpm typecheck`,
   `pnpm test` — 4 files, 29 tests). `pnpm build` also passes.
 - No frontend pages, dashboards, payment or notification features exist yet.
-- No new commit was created in Phase 1; all changes are staged/uncommitted.
-  Do not commit or push unless the user asks; never commit to `main`.
+- Phase 1 is committed as `04fbee1` on `feat/core-schema-auth` and pushed to
+  `origin/feat/core-schema-auth`. Never commit to `main`.
 
 ## Where to Look
 
@@ -74,13 +74,17 @@ role needs `CREATEDB`, which the compose/CI role has).
 
 ## Next Steps
 
-1. If the user asks to commit/PR, commit only on `feat/core-schema-auth` after
-   reviewing staged changes; do not touch `main`.
+1. Start the bookings phase from a branch based on `feat/core-schema-auth`.
+   The existing `feat/bookings` branch currently points at the scaffold commit
+   `556b531`, so merge/rebase it onto `feat/core-schema-auth` first or recreate
+   it from this branch. Never work on or commit to `main`.
 2. Build the next domain/UI phase on top of the existing auth helpers and
-   ownership functions; add tests for authorization, ownership and validation
-   alongside new behavior.
+   ownership functions (`src/server/auth/`, `src/server/access/`); add tests for
+   authorization, ownership and validation alongside new behavior.
 3. Keep migrations Drizzle-generated and add any required env/documentation
-   updates.
+   updates. Run `pnpm verify` before committing.
+4. When writing the PR to `main`, use the `pr` skill if helpful; merge only
+   through an approved PR, never by committing directly to `main`.
 
 ## Known Limitations / Risks
 
