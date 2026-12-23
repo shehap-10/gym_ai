@@ -18,7 +18,12 @@ import { StatCard } from "@/components/ui/StatCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { buttonClassName } from "@/components/ui/button-styles";
 import { CancelBookingButton } from "@/features/bookings/components/CancelBookingButton";
+import {
+  CheckInButton,
+  RescheduleBookingForm,
+} from "@/features/operations/components/BookingForms";
 import { listBookingDetailsForActor } from "@/server/access/bookings";
+import { listAvailableClassesForActor } from "@/server/access/classes";
 import {
   hasPermission,
   PERMISSIONS,
@@ -53,7 +58,12 @@ export default async function BookingsPage(props: PageProps<"/bookings">) {
 
   const canManage = hasPermission(session.role, PERMISSIONS.BOOKINGS_MANAGE);
   const canBook = hasPermission(session.role, PERMISSIONS.BOOKINGS_CREATE_OWN);
-  const bookings = await listBookingDetailsForActor(session);
+  const [bookings, availableClasses] = await Promise.all([
+    listBookingDetailsForActor(session),
+    canManage
+      ? listAvailableClassesForActor(session)
+      : Promise.resolve([]),
+  ]);
   const now = new Date();
 
   const upcomingCount = bookings.filter(
@@ -336,7 +346,33 @@ export default async function BookingsPage(props: PageProps<"/bookings">) {
                         <StatusBadge status={booking.status} />
                       </td>
                       <td className="px-6 py-4 text-right">
-                        {cancellable ? (
+                        {canManage ? (
+                          <div className="flex flex-col items-end gap-2">
+                            {booking.status === "CONFIRMED" &&
+                            booking.classStartsAt.getTime() <= now.getTime() &&
+                            booking.classEndsAt.getTime() >= now.getTime() ? (
+                              <CheckInButton bookingId={booking.id} />
+                            ) : null}
+                            {booking.status === "CONFIRMED" &&
+                            booking.classStartsAt.getTime() > now.getTime() ? (
+                              <RescheduleBookingForm
+                                bookingId={booking.id}
+                                classes={availableClasses
+                                  .filter(
+                                    (gymClass) =>
+                                      gymClass.id !== booking.classId,
+                                  )
+                                  .map((gymClass) => ({
+                                    id: gymClass.id,
+                                    name: gymClass.name,
+                                  }))}
+                              />
+                            ) : null}
+                            {cancellable ? (
+                              <CancelBookingButton bookingId={booking.id} />
+                            ) : null}
+                          </div>
+                        ) : cancellable ? (
                           <CancelBookingButton bookingId={booking.id} />
                         ) : (
                           <span className="text-xs text-[#a3ada8]">—</span>
@@ -389,7 +425,32 @@ export default async function BookingsPage(props: PageProps<"/bookings">) {
                     <p className="text-[11px] text-[#9aa39f]">
                       Booked {formatShortDate(booking.createdAt)}
                     </p>
-                    {cancellable ? (
+                    {canManage ? (
+                      <div className="flex flex-col items-end gap-2">
+                        {booking.status === "CONFIRMED" &&
+                        booking.classStartsAt.getTime() <= now.getTime() &&
+                        booking.classEndsAt.getTime() >= now.getTime() ? (
+                          <CheckInButton bookingId={booking.id} />
+                        ) : null}
+                        {booking.status === "CONFIRMED" &&
+                        booking.classStartsAt.getTime() > now.getTime() ? (
+                          <RescheduleBookingForm
+                            bookingId={booking.id}
+                            classes={availableClasses
+                              .filter(
+                                (gymClass) => gymClass.id !== booking.classId,
+                              )
+                              .map((gymClass) => ({
+                                id: gymClass.id,
+                                name: gymClass.name,
+                              }))}
+                          />
+                        ) : null}
+                        {cancellable ? (
+                          <CancelBookingButton bookingId={booking.id} />
+                        ) : null}
+                      </div>
+                    ) : cancellable ? (
                       <CancelBookingButton bookingId={booking.id} />
                     ) : null}
                   </div>

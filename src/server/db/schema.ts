@@ -1,8 +1,10 @@
 import { relations, sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -18,6 +20,7 @@ export const membershipStatus = pgEnum("membership_status", [
   "ACTIVE",
   "EXPIRED",
   "CANCELLED",
+  "SUSPENDED",
 ]);
 export const gymClassStatus = pgEnum("gym_class_status", [
   "SCHEDULED",
@@ -30,19 +33,27 @@ export const bookingStatus = pgEnum("booking_status", [
   "ATTENDED",
 ]);
 
-export const users = pgTable("users", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  email: text("email").notNull().unique(),
-  passwordHash: text("password_hash").notNull(),
-  role: userRole("role").notNull().default(ROLE.MEMBER),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull().unique(),
+    passwordHash: text("password_hash").notNull(),
+    role: userRole("role").notNull().default(ROLE.MEMBER),
+    fullName: text("full_name"),
+    phone: text("phone"),
+    isActive: boolean("is_active").notNull().default(true),
+    deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [index("users_role_is_active_idx").on(t.role, t.isActive)],
+);
 
 export const sessions = pgTable(
   "sessions",
@@ -68,6 +79,34 @@ export const sessions = pgTable(
   ],
 );
 
+export const membershipPlans = pgTable(
+  "membership_plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull().unique(),
+    description: text("description").notNull().default(""),
+    durationDays: integer("duration_days").notNull(),
+    priceCents: integer("price_cents").notNull().default(0),
+    benefits: jsonb("benefits").$type<string[]>().notNull().default([]),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    check(
+      "membership_plans_duration_check",
+      sql`${t.durationDays} > 0 AND ${t.durationDays} <= 3650`,
+    ),
+    check("membership_plans_price_check", sql`${t.priceCents} >= 0`),
+    index("membership_plans_active_name_idx").on(t.isActive, t.name),
+  ],
+);
+
 export const memberships = pgTable(
   "memberships",
   {
@@ -75,10 +114,16 @@ export const memberships = pgTable(
     memberId: uuid("member_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade", onUpdate: "cascade" }),
+    planId: uuid("plan_id").references(() => membershipPlans.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
     planName: text("plan_name").notNull(),
+    priceCents: integer("price_cents").notNull().default(0),
     status: membershipStatus("status").notNull().default("ACTIVE"),
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    renewedAt: timestamp("renewed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -89,6 +134,7 @@ export const memberships = pgTable(
   },
   (t) => [
     check("memberships_date_range_check", sql`${t.endsAt} > ${t.startsAt}`),
+    check("memberships_price_check", sql`${t.priceCents} >= 0`),
     uniqueIndex("memberships_one_active_per_member_idx")
       .on(t.memberId)
       .where(sql`${t.status} = 'ACTIVE'`),
@@ -98,6 +144,7 @@ export const memberships = pgTable(
       t.endsAt,
     ),
     index("memberships_status_ends_at_idx").on(t.status, t.endsAt),
+    index("memberships_plan_id_idx").on(t.planId),
   ],
 );
 
@@ -106,6 +153,7 @@ export const gymClasses = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
+    description: text("description").notNull().default(""),
     instructorId: uuid("instructor_id").references(() => users.id, {
       onDelete: "set null",
       onUpdate: "cascade",
@@ -194,6 +242,34 @@ export const bookingIdempotencyKeys = pgTable(
   ],
 );
 
+export const auditLogs = pgTable(
+  "audit_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    actorId: uuid("actor_id").references(() => users.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
+    actorRole: userRole("actor_role").notNull(),
+    action: text("action").notNull(),
+    entityType: text("entity_type").notNull(),
+    entityId: uuid("entity_id"),
+    summary: text("summary").notNull(),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("audit_logs_created_at_idx").on(t.createdAt),
+    index("audit_logs_actor_id_idx").on(t.actorId),
+    index("audit_logs_entity_type_entity_id_idx").on(t.entityType, t.entityId),
+  ],
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   sessions: many(sessions),
   memberships: many(memberships),
@@ -208,10 +284,21 @@ export const sessionsRelations = relations(sessions, ({ one }) => ({
   }),
 }));
 
+export const membershipPlansRelations = relations(
+  membershipPlans,
+  ({ many }) => ({
+    memberships: many(memberships),
+  }),
+);
+
 export const membershipsRelations = relations(memberships, ({ one }) => ({
   member: one(users, {
     fields: [memberships.memberId],
     references: [users.id],
+  }),
+  plan: one(membershipPlans, {
+    fields: [memberships.planId],
+    references: [membershipPlans.id],
   }),
 }));
 
@@ -248,10 +335,19 @@ export const bookingIdempotencyKeysRelations = relations(
   }),
 );
 
+export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
+  actor: one(users, {
+    fields: [auditLogs.actorId],
+    references: [users.id],
+  }),
+}));
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
+export type MembershipPlan = typeof membershipPlans.$inferSelect;
 export type Membership = typeof memberships.$inferSelect;
 export type GymClass = typeof gymClasses.$inferSelect;
 export type Booking = typeof bookings.$inferSelect;
 export type BookingIdempotencyKey = typeof bookingIdempotencyKeys.$inferSelect;
 export type SessionRecord = typeof sessions.$inferSelect;
+export type AuditLog = typeof auditLogs.$inferSelect;

@@ -17,7 +17,17 @@ import { SectionCard } from "@/components/ui/SectionCard";
 import { StatCard } from "@/components/ui/StatCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { buttonClassName } from "@/components/ui/button-styles";
-import { listMembershipDetailsForActor } from "@/server/access/memberships";
+import {
+  AssignMembershipForm,
+  CreatePlanForm,
+  EditPlanForm,
+  MembershipActionButton,
+} from "@/features/operations/components/MembershipForms";
+import { listMembersForActor } from "@/server/access/members";
+import {
+  listMembershipDetailsForActor,
+  listMembershipPlansForActor,
+} from "@/server/access/memberships";
 import {
   hasPermission,
   PERMISSIONS,
@@ -78,7 +88,19 @@ export default async function MembershipsPage(
     session.role,
     PERMISSIONS.MEMBERSHIPS_READ_ANY,
   );
-  const memberships = await listMembershipDetailsForActor(session);
+  const canManage = hasPermission(
+    session.role,
+    PERMISSIONS.MEMBERSHIPS_MANAGE,
+  );
+  const [memberships, membershipPlans, members] = await Promise.all([
+    listMembershipDetailsForActor(session),
+    canManage
+      ? listMembershipPlansForActor(session)
+      : Promise.resolve([]),
+    canManage
+      ? listMembersForActor(session)
+      : Promise.resolve([]),
+  ]);
   const now = new Date();
   const enriched: MembershipWithEffectiveStatus[] = memberships.map(
     (membership) => ({
@@ -177,6 +199,61 @@ export default async function MembershipsPage(
           </Link>
         }
       />
+
+      {canManage ? (
+        <SectionCard
+          title="Membership administration"
+          description="Create plans, assign memberships and manage plan status."
+        >
+          <details className="rounded-2xl border border-[#eeece5] bg-[#fbfaf6] px-4 py-3">
+            <summary className="cursor-pointer text-xs font-semibold text-[#33413b]">
+              Create membership plan
+            </summary>
+            <div className="mt-4">
+              <CreatePlanForm />
+            </div>
+          </details>
+          <details className="mt-3 rounded-2xl border border-[#eeece5] bg-[#fbfaf6] px-4 py-3">
+            <summary className="cursor-pointer text-xs font-semibold text-[#33413b]">
+              Assign a plan
+            </summary>
+            <div className="mt-4">
+              <AssignMembershipForm
+                members={members.map((member) => ({
+                  id: member.id,
+                  email: member.email,
+                }))}
+                plans={membershipPlans
+                  .filter((plan) => plan.isActive)
+                  .map((plan) => ({ id: plan.id, name: plan.name }))}
+              />
+            </div>
+          </details>
+          <details className="mt-3 rounded-2xl border border-[#eeece5] bg-[#fbfaf6] px-4 py-3">
+            <summary className="cursor-pointer text-xs font-semibold text-[#33413b]">
+              Edit membership plans
+            </summary>
+            <div className="mt-4 space-y-4">
+              {membershipPlans.map((plan) => (
+                <div
+                  key={plan.id}
+                  className="rounded-2xl border border-[#e4e2d9] bg-white p-4"
+                >
+                  <EditPlanForm
+                    planId={plan.id}
+                    name={plan.name}
+                    description={plan.description}
+                    durationDays={plan.durationDays}
+                    priceCents={plan.priceCents}
+                    benefits={plan.benefits}
+                    isActive={plan.isActive}
+                  />
+                </div>
+              ))}
+            </div>
+          </details>
+        </SectionCard>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
@@ -334,7 +411,8 @@ export default async function MembershipsPage(
                   <th className="px-4 py-3">Plan</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Period</th>
-                  <th className="px-6 py-3 text-right">Expiration</th>
+                  <th className="px-4 py-3">Expiration</th>
+                  {canManage ? <th className="px-6 py-3 text-right">Actions</th> : null}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#f0eee7]">
@@ -377,7 +455,7 @@ export default async function MembershipsPage(
                         {formatDate(membership.endsAt)}
                       </p>
                     </td>
-                    <td className="px-6 py-4 text-right">
+                    <td className="px-4 py-4">
                       <p className="text-[13px] font-medium text-[#33413b]">
                         {formatMembershipTiming(
                           membership.effectiveStatus,
@@ -389,6 +467,11 @@ export default async function MembershipsPage(
                         {formatDate(membership.endsAt)}
                       </p>
                     </td>
+                    {canManage ? (
+                      <td className="px-6 py-4 text-right">
+                        <MembershipActions membership={membership} />
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
@@ -432,12 +515,71 @@ export default async function MembershipsPage(
                     )}
                   </span>
                 </div>
+                {canManage ? (
+                  <div className="mt-3">
+                    <MembershipActions membership={membership} />
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>
         </SectionCard>
       )}
     </div>
+  );
+}
+
+function MembershipActions({
+  membership,
+}: {
+  membership: MembershipWithEffectiveStatus;
+}) {
+  if (
+    membership.effectiveStatus === "ACTIVE" ||
+    membership.effectiveStatus === "UPCOMING"
+  ) {
+    return (
+      <div className="flex flex-wrap justify-end gap-2">
+        <MembershipActionButton
+          membershipId={membership.id}
+          action="suspend"
+          label="Suspend"
+          confirmMessage="Suspend this membership?"
+        />
+        <MembershipActionButton
+          membershipId={membership.id}
+          action="cancel"
+          label="Cancel"
+          confirmMessage="Cancel this membership?"
+        />
+      </div>
+    );
+  }
+  if (membership.effectiveStatus === "SUSPENDED") {
+    return (
+      <div className="flex flex-wrap justify-end gap-2">
+        <MembershipActionButton
+          membershipId={membership.id}
+          action="activate"
+          label="Activate"
+          confirmMessage="Activate this membership?"
+        />
+        <MembershipActionButton
+          membershipId={membership.id}
+          action="cancel"
+          label="Cancel"
+          confirmMessage="Cancel this membership?"
+        />
+      </div>
+    );
+  }
+  return (
+    <MembershipActionButton
+      membershipId={membership.id}
+      action="renew"
+      label="Renew"
+      confirmMessage="Renew this membership using its existing plan?"
+    />
   );
 }
 

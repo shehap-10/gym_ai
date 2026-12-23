@@ -18,10 +18,12 @@ import {
 } from "@/server/auth/permissions";
 import { AuthError, type Session } from "@/server/auth/session";
 import {
+  bookingActionSchema,
   createBookingSchema,
   idempotencyKeySchema,
   uuidSchema,
 } from "@/server/auth/validation";
+import { recordAuditLog } from "@/server/audit/log";
 
 const CREATE_BOOKING_OPERATION = "CREATE_BOOKING";
 
@@ -273,6 +275,13 @@ export async function createBookingForActor(
         .set({ bookingId: booking.id })
         .where(eq(bookingIdempotencyKeys.id, claim.id));
 
+      await recordAuditLog(tx, actor, {
+        action: "booking.create",
+        entityType: "booking",
+        entityId: booking.id,
+        summary: `Booked class ${gymClass.name}`,
+        metadata: { gymClassId, memberId: actor.userId },
+      });
       return booking;
     });
   } catch (error) {
@@ -316,6 +325,163 @@ export async function cancelBookingForActor(
       .set({ status: "CANCELLED", cancelledAt: now, updatedAt: now })
       .where(eq(bookings.id, booking.id))
       .returning();
+    await recordAuditLog(tx, actor, {
+      action: "booking.cancel",
+      entityType: "booking",
+      entityId: booking.id,
+      summary: `Cancelled booking ${booking.id}`,
+      metadata: { memberId: booking.memberId, classId: booking.classId },
+    });
     return cancelled;
+  });
+}
+
+export async function manageBookingForActor(
+  actor: Session,
+  bookingId: string,
+  input: unknown,
+): Promise<Booking> {
+  assertPermission(actor, PERMISSIONS.BOOKINGS_MANAGE);
+  const id = parseBookingId(bookingId);
+  const parsed = bookingActionSchema.parse(input);
+
+  return getDb().transaction(async (tx) => {
+    const [booking] = await tx
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, id))
+      .limit(1)
+      .for("update");
+    if (!booking) throw new AuthError(404, "Booking not found");
+
+    const now = new Date();
+    if (parsed.action === "check-in") {
+      if (booking.status === "ATTENDED") return booking;
+      if (booking.status !== "CONFIRMED") {
+        throw new AuthError(409, "Booking cannot be checked in");
+      }
+
+      const [gymClass] = await tx
+        .select()
+        .from(gymClasses)
+        .where(eq(gymClasses.id, booking.classId))
+        .limit(1);
+      if (
+        !gymClass ||
+        gymClass.status !== "SCHEDULED" ||
+        gymClass.startsAt.getTime() > now.getTime() ||
+        gymClass.endsAt.getTime() < now.getTime()
+      ) {
+        throw new AuthError(409, "Booking is not eligible for check-in");
+      }
+
+      const [attended] = await tx
+        .update(bookings)
+        .set({ status: "ATTENDED", updatedAt: now })
+        .where(eq(bookings.id, id))
+        .returning();
+      await recordAuditLog(tx, actor, {
+        action: "booking.check_in",
+        entityType: "booking",
+        entityId: id,
+        summary: `Checked in booking ${id}`,
+        metadata: { memberId: booking.memberId, classId: booking.classId },
+      });
+      return attended;
+    }
+
+    if (booking.status !== "CONFIRMED") {
+      throw new AuthError(409, "Only confirmed bookings can be rescheduled");
+    }
+    if (booking.classId === parsed.gymClassId) {
+      throw new AuthError(409, "Booking is already in that class");
+    }
+
+    const [targetClass] = await tx
+      .select()
+      .from(gymClasses)
+      .where(eq(gymClasses.id, parsed.gymClassId))
+      .limit(1)
+      .for("update");
+    if (!targetClass) throw new AuthError(404, "Class not found");
+    if (
+      targetClass.status !== "SCHEDULED" ||
+      targetClass.startsAt.getTime() <= now.getTime()
+    ) {
+      throw new AuthError(409, "Target class is not available");
+    }
+
+    const [member] = await tx
+      .select({ id: users.id, isActive: users.isActive })
+      .from(users)
+      .where(eq(users.id, booking.memberId))
+      .limit(1);
+    if (!member?.isActive) {
+      throw new AuthError(409, "Member is inactive");
+    }
+    const [membership] = await tx
+      .select({ id: memberships.id })
+      .from(memberships)
+      .where(
+        and(
+          eq(memberships.memberId, booking.memberId),
+          eq(memberships.status, "ACTIVE"),
+          lte(memberships.startsAt, now),
+          gt(memberships.endsAt, now),
+        ),
+      )
+      .limit(1);
+    if (!membership) {
+      throw new AuthError(409, "Member does not have an active membership");
+    }
+
+    const [duplicate] = await tx
+      .select({ id: bookings.id })
+      .from(bookings)
+      .where(
+        and(
+          eq(bookings.memberId, booking.memberId),
+          eq(bookings.classId, parsed.gymClassId),
+          eq(bookings.status, "CONFIRMED"),
+        ),
+      )
+      .limit(1);
+    if (duplicate) {
+      throw new AuthError(409, "Member already has a booking for that class");
+    }
+
+    const [seatCount] = await tx
+      .select({ confirmed: sql<number>`count(*)::int` })
+      .from(bookings)
+      .where(
+        and(
+          eq(bookings.classId, parsed.gymClassId),
+          eq(bookings.status, "CONFIRMED"),
+        ),
+      );
+    if ((seatCount?.confirmed ?? 0) >= targetClass.capacity) {
+      throw new AuthError(409, "Target class is full");
+    }
+
+    const [rescheduled] = await tx
+      .update(bookings)
+      .set({
+        classId: parsed.gymClassId,
+        updatedAt: now,
+      })
+      .where(eq(bookings.id, id))
+      .returning();
+    await recordAuditLog(tx, actor, {
+      action: "booking.reschedule",
+      entityType: "booking",
+      entityId: id,
+      summary: `Rescheduled booking ${id}`,
+      metadata: {
+        memberId: booking.memberId,
+        fromClassId: booking.classId,
+        toClassId: parsed.gymClassId,
+      },
+    });
+    return rescheduled;
   });
 }

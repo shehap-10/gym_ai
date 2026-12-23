@@ -15,7 +15,7 @@ export function getTestPasswordHash(): Promise<string> {
 
 export async function resetDb(): Promise<void> {
   await getDb().execute(
-    sql`TRUNCATE TABLE booking_idempotency_keys, bookings, gym_classes, memberships, sessions, users RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE TABLE audit_logs, booking_idempotency_keys, bookings, gym_classes, memberships, membership_plans, sessions, users RESTART IDENTITY CASCADE`,
   );
 }
 

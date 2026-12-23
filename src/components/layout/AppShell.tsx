@@ -22,7 +22,14 @@ import { formatRole } from "@/lib/format";
 export type NavItem = {
   href: string;
   label: string;
-  icon: "dashboard" | "members" | "memberships" | "classes" | "bookings";
+  icon:
+    | "dashboard"
+    | "members"
+    | "memberships"
+    | "classes"
+    | "bookings"
+    | "staff"
+    | "profile";
   hint?: string;
 };
 
@@ -37,6 +44,8 @@ const iconMap = {
   memberships: MembershipIcon,
   classes: CalendarIcon,
   bookings: TicketIcon,
+  staff: UsersIcon,
+  profile: DashboardIcon,
 };
 
 function NavLinks({

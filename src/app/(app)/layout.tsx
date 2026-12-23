@@ -25,10 +25,14 @@ export default async function AuthenticatedLayout({
   if (hasPermission(session.role, PERMISSIONS.MEMBERSHIPS_READ_ANY)) {
     navItems.push({ href: "/members", label: "Members", icon: "members" });
   }
+  if (hasPermission(session.role, PERMISSIONS.USERS_MANAGE)) {
+    navItems.push({ href: "/staff", label: "Staff", icon: "staff" });
+  }
   navItems.push(
     { href: "/memberships", label: "Memberships", icon: "memberships" },
     { href: "/classes", label: "Classes", icon: "classes" },
     { href: "/bookings", label: "Bookings", icon: "bookings" },
+    { href: "/profile", label: "Profile", icon: "profile" },
   );
 
   const todayLabel = new Intl.DateTimeFormat("en-US", {

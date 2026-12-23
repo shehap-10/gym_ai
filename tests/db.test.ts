@@ -85,9 +85,11 @@ describe("migrations", () => {
         "select tablename from pg_tables where schemaname = 'public' order by tablename",
       );
       expect(tables.rows.map((row) => row.tablename)).toEqual([
+        "audit_logs",
         "booking_idempotency_keys",
         "bookings",
         "gym_classes",
+        "membership_plans",
         "memberships",
         "sessions",
         "users",
@@ -96,7 +98,7 @@ describe("migrations", () => {
       const applied = await freshPool.query<{ count: number }>(
         "select count(*)::int as count from drizzle.__drizzle_migrations",
       );
-      expect(applied.rows[0]?.count).toBe(3);
+      expect(applied.rows[0]?.count).toBe(4);
 
       const roles = await freshPool.query<{ enumlabel: string }>(
         `select e.enumlabel

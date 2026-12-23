@@ -1,10 +1,11 @@
 import "server-only";
-import { and, desc, eq, ilike, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import {
   bookings,
   gymClasses,
   memberships,
+  sessions,
   users,
   type Booking,
   type GymClass,
@@ -17,18 +18,28 @@ import {
 import { AuthError, type Session } from "@/server/auth/session";
 import { ROLE } from "@/server/auth/roles";
 import {
+  createMemberSchema,
+  memberActiveSchema,
   memberSearchSchema,
-  uuidSchema,
+  updateMemberSchema,
 } from "@/server/auth/validation";
+import { hashPassword } from "@/server/auth/password";
+import { recordAuditLog } from "@/server/audit/log";
+import { isPgUniqueViolation } from "@/server/db/errors";
+import { normalizePhone, parseResourceId } from "./shared";
 
 export type MemberMembershipSummary = Pick<
   Membership,
-  "id" | "planName" | "status" | "startsAt" | "endsAt"
+  "id" | "memberId" | "planId" | "planName" | "priceCents" | "status" | "startsAt" | "endsAt" | "renewedAt"
 >;
 
 export type MemberDirectoryEntry = {
   id: string;
   email: string;
+  fullName: string | null;
+  phone: string | null;
+  isActive: boolean;
+  deactivatedAt: Date | null;
   createdAt: Date;
   membership: MemberMembershipSummary | null;
   membershipCount: number;
@@ -52,6 +63,10 @@ export type MemberDetail = {
   member: {
     id: string;
     email: string;
+    fullName: string | null;
+    phone: string | null;
+    isActive: boolean;
+    deactivatedAt: Date | null;
     role: string;
     createdAt: Date;
     updatedAt: Date;
@@ -60,14 +75,22 @@ export type MemberDetail = {
   bookings: MemberBookingSummary[];
 };
 
+export type MemberAccount = {
+  id: string;
+  email: string;
+  fullName: string | null;
+  phone: string | null;
+  isActive: boolean;
+  deactivatedAt: Date | null;
+  createdAt: Date;
+};
+
 function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, "\\$&");
 }
 
 function parseMemberId(id: string): string {
-  const parsed = uuidSchema.safeParse(id);
-  if (!parsed.success) throw new AuthError(404, "Member not found");
-  return parsed.data;
+  return parseResourceId(id, "Member");
 }
 
 export async function listMembersForActor(
@@ -82,13 +105,20 @@ export async function listMembersForActor(
 
   const conditions = [eq(users.role, ROLE.MEMBER)];
   if (search) {
-    conditions.push(ilike(users.email, `%${escapeLikePattern(search)}%`));
+    const pattern = `%${escapeLikePattern(search)}%`;
+    conditions.push(
+      or(ilike(users.email, pattern), ilike(users.fullName, pattern))!,
+    );
   }
 
   const memberRows = await db
     .select({
       id: users.id,
       email: users.email,
+      fullName: users.fullName,
+      phone: users.phone,
+      isActive: users.isActive,
+      deactivatedAt: users.deactivatedAt,
       createdAt: users.createdAt,
     })
     .from(users)
@@ -104,10 +134,13 @@ export async function listMembersForActor(
       .select({
         id: memberships.id,
         memberId: memberships.memberId,
+        planId: memberships.planId,
         planName: memberships.planName,
+        priceCents: memberships.priceCents,
         status: memberships.status,
         startsAt: memberships.startsAt,
         endsAt: memberships.endsAt,
+        renewedAt: memberships.renewedAt,
       })
       .from(memberships)
       .where(inArray(memberships.memberId, ids))
@@ -139,7 +172,8 @@ export async function listMembersForActor(
     const current =
       memberMemberships.find(
         (membership) =>
-          membership.status === "ACTIVE" &&
+          (membership.status === "ACTIVE" ||
+            membership.status === "SUSPENDED") &&
           membership.startsAt.getTime() <= now.getTime() &&
           membership.endsAt.getTime() > now.getTime(),
       ) ??
@@ -149,6 +183,10 @@ export async function listMembersForActor(
     return {
       id: member.id,
       email: member.email,
+      fullName: member.fullName,
+      phone: member.phone,
+      isActive: member.isActive,
+      deactivatedAt: member.deactivatedAt,
       createdAt: member.createdAt,
       membership: current,
       membershipCount: memberMemberships.length,
@@ -170,6 +208,10 @@ export async function getMemberDetailForActor(
     .select({
       id: users.id,
       email: users.email,
+      fullName: users.fullName,
+      phone: users.phone,
+      isActive: users.isActive,
+      deactivatedAt: users.deactivatedAt,
       role: users.role,
       createdAt: users.createdAt,
       updatedAt: users.updatedAt,
@@ -209,4 +251,165 @@ export async function getMemberDetailForActor(
     memberships: memberMemberships,
     bookings: memberBookings,
   };
+}
+
+const memberAccountColumns = {
+  id: users.id,
+  email: users.email,
+  fullName: users.fullName,
+  phone: users.phone,
+  isActive: users.isActive,
+  deactivatedAt: users.deactivatedAt,
+  createdAt: users.createdAt,
+};
+
+export async function createMemberForActor(
+  actor: Session,
+  input: unknown,
+): Promise<MemberAccount> {
+  assertPermission(actor, PERMISSIONS.MEMBERS_CREATE);
+  const parsed = createMemberSchema.parse(input);
+  const passwordHash = await hashPassword(parsed.password);
+  const phone = normalizePhone(parsed.phone);
+
+  try {
+    return await getDb().transaction(async (tx) => {
+      const [member] = await tx
+        .insert(users)
+        .values({
+          email: parsed.email,
+          passwordHash,
+          role: ROLE.MEMBER,
+          fullName: parsed.fullName,
+          phone,
+          isActive: true,
+        })
+        .returning(memberAccountColumns);
+
+      await recordAuditLog(tx, actor, {
+        action: "member.create",
+        entityType: "user",
+        entityId: member.id,
+        summary: `Registered member ${member.email}`,
+        metadata: { email: member.email },
+      });
+      return member;
+    });
+  } catch (error) {
+    if (isPgUniqueViolation(error)) {
+      throw new AuthError(409, "Email is already registered");
+    }
+    throw error;
+  }
+}
+
+export async function updateMemberForActor(
+  actor: Session,
+  memberId: string,
+  input: unknown,
+): Promise<MemberAccount> {
+  assertPermission(actor, PERMISSIONS.MEMBERS_MANAGE);
+  const id = parseMemberId(memberId);
+  const parsed = updateMemberSchema.parse(input);
+  const phone = normalizePhone(parsed.phone);
+
+  try {
+    return await getDb().transaction(async (tx) => {
+      const [existing] = await tx
+        .select(memberAccountColumns)
+        .from(users)
+        .where(and(eq(users.id, id), eq(users.role, ROLE.MEMBER)))
+        .limit(1)
+        .for("update");
+      if (!existing) throw new AuthError(404, "Member not found");
+
+      const [updated] = await tx
+        .update(users)
+        .set({
+          email: parsed.email ?? existing.email,
+          fullName: parsed.fullName,
+          phone,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, id))
+        .returning(memberAccountColumns);
+
+      await recordAuditLog(tx, actor, {
+        action: "member.update",
+        entityType: "user",
+        entityId: id,
+        summary: `Updated member ${existing.email}`,
+        metadata: { email: updated.email },
+      });
+      return updated;
+    });
+  } catch (error) {
+    if (isPgUniqueViolation(error)) {
+      throw new AuthError(409, "Email is already registered");
+    }
+    throw error;
+  }
+}
+
+export async function setMemberActiveForActor(
+  actor: Session,
+  memberId: string,
+  input: unknown,
+): Promise<MemberAccount> {
+  assertPermission(actor, PERMISSIONS.MEMBERS_MANAGE);
+  const id = parseMemberId(memberId);
+  const { active } = memberActiveSchema.parse(input);
+
+  return getDb().transaction(async (tx) => {
+    const [existing] = await tx
+      .select(memberAccountColumns)
+      .from(users)
+      .where(and(eq(users.id, id), eq(users.role, ROLE.MEMBER)))
+      .limit(1)
+      .for("update");
+    if (!existing) throw new AuthError(404, "Member not found");
+    if (existing.isActive === active) return existing;
+
+    const now = new Date();
+    const [updated] = await tx
+      .update(users)
+      .set({
+        isActive: active,
+        deactivatedAt: active ? null : now,
+        updatedAt: now,
+      })
+      .where(eq(users.id, id))
+      .returning(memberAccountColumns);
+
+    let cancelledBookings = 0;
+    if (!active) {
+      await tx
+        .update(sessions)
+        .set({ revokedAt: now, updatedAt: now })
+        .where(and(eq(sessions.userId, id), sql`${sessions.revokedAt} is null`));
+
+      // Release future seats while keeping attendance and booking history.
+      const cancelled = await tx
+        .update(bookings)
+        .set({ status: "CANCELLED", cancelledAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(bookings.memberId, id),
+            eq(bookings.status, "CONFIRMED"),
+            sql`${bookings.classId} in (select id from gym_classes where starts_at > ${now})`,
+          ),
+        )
+        .returning({ id: bookings.id });
+      cancelledBookings = cancelled.length;
+    }
+
+    await recordAuditLog(tx, actor, {
+      action: active ? "member.reactivate" : "member.deactivate",
+      entityType: "user",
+      entityId: id,
+      summary: `${active ? "Reactivated" : "Deactivated"} member ${existing.email}`,
+      metadata: { email: existing.email, cancelledBookings },
+    });
+    return updated;
+  });
 }

@@ -15,6 +15,10 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionCard } from "@/components/ui/SectionCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { buttonClassName } from "@/components/ui/button-styles";
+import {
+  EditMemberForm,
+  MemberStatusButton,
+} from "@/features/operations/components/MemberForms";
 import { getEffectiveMembershipStatus } from "@/lib/membership";
 import {
   formatDate,
@@ -58,6 +62,7 @@ export default async function MemberProfilePage(
   }
 
   const { member, memberships, bookings } = detail;
+  const canManage = hasPermission(session.role, PERMISSIONS.MEMBERS_MANAGE);
   const now = new Date();
   const displayName = formatMemberName(member.email);
   const confirmedCount = bookings.filter(
@@ -154,6 +159,26 @@ export default async function MemberProfilePage(
           </div>
         </div>
       </section>
+
+      {canManage ? (
+        <SectionCard
+          title="Member account"
+          description="Edit permitted profile details or deactivate this account."
+        >
+          <EditMemberForm
+            memberId={member.id}
+            email={member.email}
+            fullName={member.fullName}
+            phone={member.phone}
+          />
+          <div className="mt-4">
+            <MemberStatusButton
+              memberId={member.id}
+              active={!member.isActive}
+            />
+          </div>
+        </SectionCard>
+      ) : null}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.35fr)]">
         <SectionCard

@@ -18,6 +18,7 @@ import { SectionCard } from "@/components/ui/SectionCard";
 import { StatCard } from "@/components/ui/StatCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { buttonClassName } from "@/components/ui/button-styles";
+import { RegisterMemberForm } from "@/features/operations/components/MemberForms";
 import { listMembersForActor } from "@/server/access/members";
 import {
   hasPermission,
@@ -51,6 +52,7 @@ export default async function MembersPage(props: PageProps<"/members">) {
   const parsedQuery = memberSearchSchema.safeParse(params.q ?? "");
   const query = parsedQuery.success ? parsedQuery.data : "";
   const members = await listMembersForActor(session, { search: query });
+  const canRegister = hasPermission(session.role, PERMISSIONS.MEMBERS_CREATE);
   const now = new Date();
   const expiringCutoff = now.getTime() + 14 * DAY_MS;
 
@@ -87,6 +89,15 @@ export default async function MembersPage(props: PageProps<"/members">) {
           </Link>
         }
       />
+
+      {canRegister ? (
+        <SectionCard
+          title="Register a member"
+          description="Create a member account for the front desk."
+        >
+          <RegisterMemberForm />
+        </SectionCard>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard

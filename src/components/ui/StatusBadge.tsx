@@ -4,6 +4,7 @@ import { formatMembershipStatus, formatStatusLabel } from "@/lib/format";
 const statusConfig: Record<string, { label: string; tone: BadgeTone }> = {
   ACTIVE: { label: "Active", tone: "success" },
   UPCOMING: { label: "Upcoming", tone: "info" },
+  SUSPENDED: { label: "Suspended", tone: "warning" },
   EXPIRED: { label: "Expired", tone: "warning" },
   CANCELLED: { label: "Cancelled", tone: "danger" },
   CONFIRMED: { label: "Confirmed", tone: "success" },
@@ -27,8 +28,16 @@ export function StatusBadge({
   };
   let displayLabel = label ?? config.label;
   if (!label) {
-    if (status === "ACTIVE" || status === "UPCOMING" || status === "EXPIRED" || status === "CANCELLED") {
-      displayLabel = formatMembershipStatus(status as "ACTIVE" | "UPCOMING" | "EXPIRED" | "CANCELLED");
+    if (
+      status === "ACTIVE" ||
+      status === "UPCOMING" ||
+      status === "SUSPENDED" ||
+      status === "EXPIRED" ||
+      status === "CANCELLED"
+    ) {
+      displayLabel = formatMembershipStatus(
+        status as "ACTIVE" | "UPCOMING" | "SUSPENDED" | "EXPIRED" | "CANCELLED",
+      );
     }
   }
   return (

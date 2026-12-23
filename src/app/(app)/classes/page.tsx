@@ -11,13 +11,23 @@ import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FilterTabs } from "@/components/ui/FilterTabs";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { SectionCard } from "@/components/ui/SectionCard";
 import { StatCard } from "@/components/ui/StatCard";
 import { buttonClassName } from "@/components/ui/button-styles";
 import { BookClassButton } from "@/features/classes/components/BookClassButton";
 import { ClassCard } from "@/features/classes/components/ClassCard";
+import {
+  CancelClassButton,
+  CreateClassForm,
+  EditClassForm,
+} from "@/features/operations/components/ClassForms";
 import { getClassActionState } from "@/features/classes/booking-state";
 import { listBookingDetailsForActor } from "@/server/access/bookings";
-import { listAvailableClassesForActor } from "@/server/access/classes";
+import {
+  listAvailableClassesForActor,
+  listClassesForManagementForActor,
+} from "@/server/access/classes";
+import { listInstructorsForActor } from "@/server/access/staff";
 import { listMembershipDetailsForActor } from "@/server/access/memberships";
 import {
   hasPermission,
@@ -50,10 +60,23 @@ export default async function ClassesPage(
   const filter = params.availability === "open" ? "open" : "all";
 
   const canBook = hasPermission(session.role, PERMISSIONS.BOOKINGS_CREATE_OWN);
-  const [allClasses, membershipDetails, bookingDetails] = await Promise.all([
+  const canManage = hasPermission(session.role, PERMISSIONS.CLASSES_MANAGE);
+  const [
+    allClasses,
+    membershipDetails,
+    bookingDetails,
+    managementClasses,
+    instructors,
+  ] = await Promise.all([
     listAvailableClassesForActor(session),
     canBook ? listMembershipDetailsForActor(session) : Promise.resolve([]),
     canBook ? listBookingDetailsForActor(session) : Promise.resolve([]),
+    canManage
+      ? listClassesForManagementForActor(session)
+      : Promise.resolve([]),
+    canManage
+      ? listInstructorsForActor(session)
+      : Promise.resolve([]),
   ]);
 
   const now = new Date();
@@ -117,6 +140,67 @@ export default async function ClassesPage(
           </Link>
         }
       />
+
+      {canManage ? (
+        <SectionCard
+          title="Schedule administration"
+          description="Create, reschedule and cancel gym classes."
+        >
+          <details className="rounded-2xl border border-[#eeece5] bg-[#fbfaf6] px-4 py-3">
+            <summary className="cursor-pointer text-xs font-semibold text-[#33413b]">
+              Create a class
+            </summary>
+            <div className="mt-4">
+              <CreateClassForm
+                instructors={instructors.map((instructor) => ({
+                  id: instructor.id,
+                  email: instructor.email,
+                }))}
+              />
+            </div>
+          </details>
+          <details className="mt-3 rounded-2xl border border-[#eeece5] bg-[#fbfaf6] px-4 py-3">
+            <summary className="cursor-pointer text-xs font-semibold text-[#33413b]">
+              Edit or cancel scheduled classes
+            </summary>
+            <div className="mt-4 space-y-4">
+              {managementClasses
+                .filter(
+                  (gymClass) =>
+                    gymClass.status === "SCHEDULED" &&
+                    gymClass.startsAt.getTime() > now.getTime(),
+                )
+                .map((gymClass) => (
+                  <div
+                    key={gymClass.id}
+                    className="rounded-2xl border border-[#e4e2d9] bg-white p-4"
+                  >
+                    <EditClassForm
+                      classId={gymClass.id}
+                      name={gymClass.name}
+                      description={gymClass.description}
+                      instructorId={gymClass.instructorId}
+                      startsAt={gymClass.startsAt}
+                      durationMinutes={Math.round(
+                        (gymClass.endsAt.getTime() -
+                          gymClass.startsAt.getTime()) /
+                          60_000,
+                      )}
+                      capacity={gymClass.capacity}
+                      instructors={instructors.map((instructor) => ({
+                        id: instructor.id,
+                        email: instructor.email,
+                      }))}
+                    />
+                    <div className="mt-3">
+                      <CancelClassButton classId={gymClass.id} />
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </details>
+        </SectionCard>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard

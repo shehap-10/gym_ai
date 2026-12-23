@@ -233,7 +233,10 @@ describe("UI data access and dashboard queries", () => {
     expect(Object.keys(profile).sort()).toEqual([
       "createdAt",
       "email",
+      "fullName",
       "id",
+      "isActive",
+      "phone",
       "role",
     ]);
     const [raw] = await getDb()

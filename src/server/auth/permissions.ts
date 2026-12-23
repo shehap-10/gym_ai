@@ -3,6 +3,8 @@ import { AuthError, getSession, type Session } from "./session";
 
 export const PERMISSIONS = {
   USERS_MANAGE: "users:manage",
+  MEMBERS_CREATE: "members:create",
+  MEMBERS_MANAGE: "members:manage",
   MEMBERSHIPS_READ_ANY: "memberships:read:any",
   MEMBERSHIPS_READ_OWN: "memberships:read:own",
   MEMBERSHIPS_MANAGE: "memberships:manage",
@@ -12,6 +14,8 @@ export const PERMISSIONS = {
   BOOKINGS_CANCEL_OWN: "bookings:cancel:own",
   BOOKINGS_MANAGE: "bookings:manage",
   CLASSES_MANAGE: "classes:manage",
+  REPORTS_READ: "reports:read",
+  AUDIT_READ: "audit:read",
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -20,13 +24,18 @@ export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
   [ROLE.ADMIN]: [
     PERMISSIONS.USERS_MANAGE,
+    PERMISSIONS.MEMBERS_CREATE,
+    PERMISSIONS.MEMBERS_MANAGE,
     PERMISSIONS.MEMBERSHIPS_READ_ANY,
     PERMISSIONS.MEMBERSHIPS_MANAGE,
     PERMISSIONS.BOOKINGS_READ_ANY,
     PERMISSIONS.BOOKINGS_MANAGE,
     PERMISSIONS.CLASSES_MANAGE,
+    PERMISSIONS.REPORTS_READ,
+    PERMISSIONS.AUDIT_READ,
   ],
   [ROLE.STAFF]: [
+    PERMISSIONS.MEMBERS_CREATE,
     PERMISSIONS.MEMBERSHIPS_READ_ANY,
     PERMISSIONS.BOOKINGS_READ_ANY,
     PERMISSIONS.BOOKINGS_MANAGE,

@@ -103,6 +103,7 @@ export async function validateSessionToken(
         eq(sessions.tokenHash, hashSessionToken(token)),
         isNull(sessions.revokedAt),
         gt(sessions.expiresAt, now),
+        eq(users.isActive, true),
       ),
     )
     .limit(1);

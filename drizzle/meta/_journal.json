@@ -22,6 +22,13 @@
       "when": 1798033795830,
       "tag": "0002_last_korg",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798038749897,
+      "tag": "0003_light_omega_sentinel",
+      "breakpoints": true
     }
   ]
 }

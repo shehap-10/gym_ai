@@ -114,6 +114,8 @@ export function formatMembershipStatus(status: EffectiveMembershipStatus): strin
       return "Active";
     case "UPCOMING":
       return "Upcoming";
+    case "SUSPENDED":
+      return "Suspended";
     case "EXPIRED":
       return "Expired";
     case "CANCELLED":
@@ -163,11 +165,29 @@ export function formatMembershipTiming(
       return formatExpiry(membership.endsAt, now);
     case "UPCOMING":
       return `Starts ${formatShortDate(membership.startsAt)}`;
+    case "SUSPENDED":
+      return "Suspended";
     case "CANCELLED":
       return "Cancelled";
     case "EXPIRED":
       return `Ended ${formatShortDate(membership.endsAt)}`;
   }
+}
+
+export function formatCurrency(cents: number): string {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: cents % 100 === 0 ? 0 : 2,
+  }).format(cents / 100);
+}
+
+export function formatPersonName(
+  fullName: string | null | undefined,
+  email: string,
+): string {
+  if (fullName?.trim()) return fullName.trim();
+  return formatMemberName(email);
 }
 
 export function formatCount(value: number, singular: string, plural?: string): string {
