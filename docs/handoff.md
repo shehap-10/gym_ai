@@ -17,7 +17,7 @@ hardening and browser security headers after an independent five-track audit.
 
 Date: 2026-12-23
 Status: implementation complete on `feat/demo-portals`; verification and
-commit remain pending.
+commit complete as `57eccfa`.
 
 ### Implemented Portals
 
