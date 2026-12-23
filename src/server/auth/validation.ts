@@ -25,3 +25,9 @@ export const createBookingSchema = z
     gymClassId: uuidSchema,
   })
   .strict();
+
+export const idempotencyKeySchema = z
+  .string()
+  .min(1)
+  .max(255)
+  .regex(/^[\x21-\x7E]+$/, "Invalid Idempotency-Key");

@@ -7,6 +7,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -143,6 +144,7 @@ export const bookings = pgTable(
         onUpdate: "cascade",
       }),
     status: bookingStatus("status").notNull().default("CONFIRMED"),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -161,6 +163,34 @@ export const bookings = pgTable(
       t.createdAt,
     ),
     index("bookings_class_status_idx").on(t.classId, t.status),
+  ],
+);
+
+export const bookingIdempotencyKeys = pgTable(
+  "booking_idempotency_keys",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade", onUpdate: "cascade" }),
+    operation: text("operation").notNull(),
+    key: text("key").notNull(),
+    requestHash: text("request_hash").notNull(),
+    bookingId: uuid("booking_id").references(() => bookings.id, {
+      onDelete: "cascade",
+      onUpdate: "cascade",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    unique("booking_idempotency_keys_member_operation_key_unique").on(
+      t.memberId,
+      t.operation,
+      t.key,
+    ),
+    uniqueIndex("booking_idempotency_keys_booking_id_idx").on(t.bookingId),
   ],
 );
 
@@ -204,9 +234,24 @@ export const bookingsRelations = relations(bookings, ({ one }) => ({
   }),
 }));
 
+export const bookingIdempotencyKeysRelations = relations(
+  bookingIdempotencyKeys,
+  ({ one }) => ({
+    member: one(users, {
+      fields: [bookingIdempotencyKeys.memberId],
+      references: [users.id],
+    }),
+    booking: one(bookings, {
+      fields: [bookingIdempotencyKeys.bookingId],
+      references: [bookings.id],
+    }),
+  }),
+);
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Membership = typeof memberships.$inferSelect;
 export type GymClass = typeof gymClasses.$inferSelect;
 export type Booking = typeof bookings.$inferSelect;
+export type BookingIdempotencyKey = typeof bookingIdempotencyKeys.$inferSelect;
 export type SessionRecord = typeof sessions.$inferSelect;

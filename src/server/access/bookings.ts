@@ -1,19 +1,43 @@
 import "server-only";
-import { and, desc, eq } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, desc, eq, gt, lte, sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
-import { bookings, type Booking } from "@/server/db/schema";
+import {
+  bookingIdempotencyKeys,
+  bookings,
+  gymClasses,
+  memberships,
+  type Booking,
+} from "@/server/db/schema";
 import {
   assertPermission,
   hasPermission,
   PERMISSIONS,
 } from "@/server/auth/permissions";
 import { AuthError, type Session } from "@/server/auth/session";
-import { createBookingSchema, uuidSchema } from "@/server/auth/validation";
+import {
+  createBookingSchema,
+  idempotencyKeySchema,
+  uuidSchema,
+} from "@/server/auth/validation";
+
+const CREATE_BOOKING_OPERATION = "CREATE_BOOKING";
 
 function parseBookingId(id: string): string {
   const parsed = uuidSchema.safeParse(id);
   if (!parsed.success) throw new AuthError(404, "Booking not found");
   return parsed.data;
+}
+
+function createBookingRequestHash(gymClassId: string): string {
+  return createHash("sha256")
+    .update(JSON.stringify({ operation: CREATE_BOOKING_OPERATION, gymClassId }))
+    .digest("hex");
+}
+
+function isPgUniqueViolation(error: unknown): boolean {
+  const pgError = error as { code?: string; cause?: { code?: string } };
+  return (pgError.code ?? pgError.cause?.code) === "23505";
 }
 
 export async function listBookingsForActor(
@@ -61,15 +85,154 @@ export async function getBookingForActor(
 export async function createBookingForActor(
   actor: Session,
   input: unknown,
+  idempotencyKey: string | null | undefined,
 ): Promise<Booking> {
   assertPermission(actor, PERMISSIONS.BOOKINGS_CREATE_OWN);
   const { gymClassId } = createBookingSchema.parse(input);
-  // Member identity always comes from the server session, never the request body.
-  const [booking] = await getDb()
-    .insert(bookings)
-    .values({ memberId: actor.userId, classId: gymClassId })
-    .returning();
-  return booking;
+  const parsedKey = idempotencyKeySchema.safeParse(idempotencyKey);
+  if (!parsedKey.success) {
+    throw new AuthError(400, "A valid Idempotency-Key header is required");
+  }
+  const key = parsedKey.data;
+  const requestHash = createBookingRequestHash(gymClassId);
+
+  try {
+    return await getDb().transaction(async (tx) => {
+      // Claiming the key first makes concurrent retries wait on the unique
+      // constraint until the owning transaction commits or rolls back.
+      const [claim] = await tx
+        .insert(bookingIdempotencyKeys)
+        .values({
+          memberId: actor.userId,
+          operation: CREATE_BOOKING_OPERATION,
+          key,
+          requestHash,
+        })
+        .onConflictDoNothing({
+          target: [
+            bookingIdempotencyKeys.memberId,
+            bookingIdempotencyKeys.operation,
+            bookingIdempotencyKeys.key,
+          ],
+        })
+        .returning();
+
+      if (!claim) {
+        const [existing] = await tx
+          .select()
+          .from(bookingIdempotencyKeys)
+          .where(
+            and(
+              eq(bookingIdempotencyKeys.memberId, actor.userId),
+              eq(bookingIdempotencyKeys.operation, CREATE_BOOKING_OPERATION),
+              eq(bookingIdempotencyKeys.key, key),
+            ),
+          )
+          .limit(1);
+        if (!existing) {
+          throw new Error("Idempotency key conflict could not be resolved");
+        }
+        if (existing.requestHash !== requestHash) {
+          throw new AuthError(
+            409,
+            "Idempotency-Key was already used with a different request",
+          );
+        }
+        if (!existing.bookingId) {
+          throw new AuthError(409, "Booking request is still being processed");
+        }
+        const [original] = await tx
+          .select()
+          .from(bookings)
+          .where(eq(bookings.id, existing.bookingId))
+          .limit(1);
+        if (!original) throw new AuthError(404, "Booking not found");
+        return original;
+      }
+
+      // Serialize every booking attempt for this class on the class row. The
+      // capacity check and insert below therefore see committed seat usage.
+      const [gymClass] = await tx
+        .select()
+        .from(gymClasses)
+        .where(eq(gymClasses.id, gymClassId))
+        .for("update");
+      if (!gymClass) throw new AuthError(404, "Class not found");
+
+      const now = new Date();
+      if (
+        gymClass.status !== "SCHEDULED" ||
+        gymClass.startsAt.getTime() <= now.getTime()
+      ) {
+        throw new AuthError(409, "Class is not available for booking");
+      }
+
+      const [membership] = await tx
+        .select({ id: memberships.id })
+        .from(memberships)
+        .where(
+          and(
+            eq(memberships.memberId, actor.userId),
+            eq(memberships.status, "ACTIVE"),
+            lte(memberships.startsAt, now),
+            gt(memberships.endsAt, now),
+          ),
+        )
+        .limit(1);
+      if (!membership) {
+        throw new AuthError(403, "An active membership is required");
+      }
+
+      const [existingBooking] = await tx
+        .select({ id: bookings.id })
+        .from(bookings)
+        .where(
+          and(
+            eq(bookings.memberId, actor.userId),
+            eq(bookings.classId, gymClassId),
+            eq(bookings.status, "CONFIRMED"),
+          ),
+        )
+        .limit(1);
+      if (existingBooking) {
+        throw new AuthError(409, "You already have a booking for this class");
+      }
+
+      const [seatCount] = await tx
+        .select({ confirmed: sql<number>`count(*)::int` })
+        .from(bookings)
+        .where(
+          and(
+            eq(bookings.classId, gymClassId),
+            eq(bookings.status, "CONFIRMED"),
+          ),
+        );
+      if ((seatCount?.confirmed ?? 0) >= gymClass.capacity) {
+        throw new AuthError(409, "Class is full");
+      }
+
+      const [booking] = await tx
+        .insert(bookings)
+        .values({
+          memberId: actor.userId,
+          classId: gymClassId,
+          status: "CONFIRMED",
+        })
+        .returning();
+
+      await tx
+        .update(bookingIdempotencyKeys)
+        .set({ bookingId: booking.id })
+        .where(eq(bookingIdempotencyKeys.id, claim.id));
+
+      return booking;
+    });
+  } catch (error) {
+    if (isPgUniqueViolation(error)) {
+      throw new AuthError(409, "Booking could not be completed");
+    }
+    throw error;
+  }
 }
 
 export async function cancelBookingForActor(
@@ -82,15 +245,29 @@ export async function cancelBookingForActor(
   }
   const id = parseBookingId(bookingId);
 
-  const ownershipFilter = and(
-    eq(bookings.id, id),
-    eq(bookings.memberId, actor.userId),
-  );
-  const [booking] = await getDb()
-    .update(bookings)
-    .set({ status: "CANCELLED", updatedAt: new Date() })
-    .where(canManage ? eq(bookings.id, id) : ownershipFilter)
-    .returning();
-  if (!booking) throw new AuthError(404, "Booking not found");
-  return booking;
+  return getDb().transaction(async (tx) => {
+    const [booking] = await tx
+      .select()
+      .from(bookings)
+      .where(
+        canManage
+          ? eq(bookings.id, id)
+          : and(eq(bookings.id, id), eq(bookings.memberId, actor.userId)),
+      )
+      .limit(1)
+      .for("update");
+    if (!booking) throw new AuthError(404, "Booking not found");
+    if (booking.status === "CANCELLED") return booking;
+    if (booking.status !== "CONFIRMED") {
+      throw new AuthError(409, "Booking cannot be cancelled");
+    }
+
+    const now = new Date();
+    const [cancelled] = await tx
+      .update(bookings)
+      .set({ status: "CANCELLED", cancelledAt: now, updatedAt: now })
+      .where(eq(bookings.id, booking.id))
+      .returning();
+    return cancelled;
+  });
 }
