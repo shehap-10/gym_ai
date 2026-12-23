@@ -2,15 +2,95 @@
 
 Date: 2026-12-23
 Branch: `feat/gym-operations`
-Status: Phase 4 implemented, verified and committed on `feat/gym-operations`.
+Status: Phase 5 security hardening implemented on `feat/security-hardening`.
 
 ## Current State
 
 Phase 1 authentication/RBAC/IDOR, Phase 2 booking concurrency/idempotency and
 Phase 3 premium UI remain intact. Phase 4 adds server-side gym operations,
 role-specific management UI, audit logging and the migration required for
-membership plans and staff/member administration. The implementation is
-committed and ready for integration review.
+membership plans and staff/member administration. Phase 5 adds infrastructure
+hardening and browser security headers after an independent five-track audit.
+
+## Phase 5 Security Audit
+
+Five independent security-review tracks covered authentication/session
+security, authorization/IDOR, database/concurrency, API/application security,
+and infrastructure/dependencies.
+
+### Confirmed Findings and Fixes
+
+1. **HIGH — public database/Redis exposure with weak defaults.**
+   - PostgreSQL and Redis were published on all interfaces.
+   - PostgreSQL used the default `gym:gym` password and a superuser role.
+   - Redis allowed unauthenticated access.
+   - Fixed by requiring `POSTGRES_PASSWORD`, `APP_DATABASE_PASSWORD` and
+     `REDIS_PASSWORD`, binding both services to `127.0.0.1`, configuring Redis
+     `--requirepass`, and creating a dedicated non-superuser application role.
+   - Verified with a dedicated Compose project: loopback-only bindings,
+     rejected wrong PostgreSQL passwords, rejected unauthenticated Redis
+     commands, accepted authenticated Redis `PING`, and confirmed that
+     `gym_app` is non-superuser but can create test databases and tables.
+
+2. **LOW — moderate dev-only esbuild advisory.**
+   - `drizzle-kit` pulled legacy `esbuild@0.18.20`.
+   - Fixed with a pnpm override to `esbuild >=0.25.0`.
+   - `pnpm audit` now reports no known vulnerabilities.
+
+3. **Browser security headers — hardening applied.**
+   - Added CSP, HSTS, Permissions-Policy, COOP, CORP and
+     X-Permitted-Cross-Domain-Policies.
+   - Verified against the production Next.js server with `curl`.
+
+### Tracks With No Confirmed Vulnerabilities
+
+- Authentication/session security.
+- Authorization/RBAC/IDOR.
+- API/application security.
+- Database/schema/concurrency behavior.
+
+The authentication, authorization, API and database agents found no confirmed
+vulnerabilities in the reviewed code.
+
+### Actual HTTP and PostgreSQL Verification
+
+- A dedicated `gym_security` PostgreSQL database and production Next.js server
+  were used; no production/customer data was accessed.
+- Real HTTP login, CSRF, cookie, ownership and IDOR probes passed.
+- A member could read/cancel only their own booking; another member received
+  `404` for both operations.
+- Valid login returned an `HttpOnly`, `Secure`, `SameSite=Lax` cookie.
+- Missing and wrong-origin login requests returned `403`.
+- Ten authenticated members submitted concurrent bookings for one remaining
+  seat with `Promise.all` against the actual HTTP API and PostgreSQL.
+- The scenario was repeated four times:
+  - Exactly one `201`.
+  - Exactly nine `409` full-class responses.
+  - Exactly ten confirmed database rows.
+- Existing PostgreSQL concurrency tests passed all 15 scenarios, including
+  same-member simultaneous requests, idempotency-key replay/conflict,
+  multiple remaining seats, booking/cancellation races and rollback behavior.
+
+### Security Verification
+
+- `pnpm audit` — no known vulnerabilities.
+- `pnpm lint` — passed.
+- `pnpm typecheck` — passed.
+- `pnpm test` — passed, 10 files and 65 tests.
+- `pnpm build` — production build passes.
+- `docker compose config` — loopback-only service bindings and required
+  credentials.
+- Secret scan — no high-confidence credentials or private keys in current
+  tracked files.
+
+### Remaining Risks
+
+- Production ingress, TLS termination and trusted-proxy behavior remain
+  deployment-specific and were not verified in this repository.
+- HSTS is emitted by the application, but a production HTTPS reverse proxy
+  must terminate TLS and preserve the intended host/origin.
+- Redis and PostgreSQL are loopback-only for local Compose. Production must
+  use private networking and managed secrets.
 
 ## Completed Phase 4 Work
 
@@ -154,15 +234,12 @@ was absent; it succeeded with the local compose database URL.
 
 ## Git and Integration
 
-- Current branch: `feat/gym-operations`
-- Implementation commit: `8111e15` (`feat: complete gym operations`)
+- Current branch: `feat/security-hardening`
+- Phase 4 implementation commit: `8111e15` (`feat: complete gym operations`)
 - Existing branch protection: never commit directly to `main`.
-- The branch was already created before this session and is clean after commit.
+- Phase 5 security fixes are ready for commit on this branch.
 - Commit completed work using conventional commits and the required
   Copilot co-author trailer.
-- Push was attempted to `origin`; GitHub rejected the configured HTTPS
-  credentials (`Invalid username or token`). The local commit remains
-  available for a later authenticated push.
 - Open the approved PR/workflow for integration into `main`.
 
 ## Remaining Work for Phase 5

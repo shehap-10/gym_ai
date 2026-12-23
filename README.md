@@ -16,6 +16,12 @@ pnpm dev
 `.env.local` must define `DATABASE_URL`, `REDIS_URL` and `SESSION_SECRET` (at
 least 32 characters). It is gitignored; never commit secrets.
 
+Compose requires strong `POSTGRES_PASSWORD`, `APP_DATABASE_PASSWORD` and
+`REDIS_PASSWORD` values. The example file contains placeholders only.
+PostgreSQL and Redis listen on loopback (`127.0.0.1`) for local development;
+do not publish them to the internet. The bootstrap PostgreSQL role is separate
+from the non-superuser application role used by `DATABASE_URL`.
+
 ## Commands
 
 - `pnpm lint`, `pnpm typecheck`, `pnpm test` - quality gates (never skip or weaken)
