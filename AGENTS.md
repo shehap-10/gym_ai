@@ -14,7 +14,7 @@ Build and maintain a production-ready gym management system for administrators, 
 - Never work on or commit to `main`. Create and work only on a descriptive `feat/*` branch.
 - Follow the existing Next.js App Router structure. Prefer Server Components; use Client Components only when browser interactivity requires them.
 - Keep authentication, authorization, database access, secrets, and business logic on the server.
-- Enforce server-side RBAC for `ADMIN`, `TRAINER`, and `MEMBER` on every protected operation. Deny by default; frontend checks are for presentation only.
+- Enforce server-side RBAC for `ADMIN`, `STAFF`, and `MEMBER` on every protected operation. Deny by default; frontend checks are for presentation only.
 - Prevent IDOR: verify the authenticated user's permission and access to each specific resource before reading or modifying it. Never trust client-supplied roles, user IDs, or ownership claims.
 - Validate all untrusted external input with Zod, including API requests, route parameters, form data, and Server Action arguments.
 - Use Drizzle ORM for database access and transactions for operations that must succeed or fail together. Never concatenate untrusted input into SQL.
