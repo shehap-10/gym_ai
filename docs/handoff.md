@@ -240,6 +240,9 @@ was absent; it succeeded with the local compose database URL.
 - Phase 5 security commit: `7d8dce0`
 - Existing branch protection: never commit directly to `main`.
 - The branch is clean after the security commit.
+- Push was attempted to `origin`; GitHub rejected the configured HTTPS
+  credentials (`Invalid username or token`). The local commits remain
+  available for a later authenticated push.
 - Commit completed work using conventional commits and the required
   Copilot co-author trailer.
 - Open the approved PR/workflow for integration into `main`.
