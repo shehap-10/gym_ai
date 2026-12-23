@@ -1,0 +1,3 @@
+// Enable GitHub Copilot inline autocomplete suggestions
+"github.copilot.inlineChat.enabled": true,
+"editor.inlineSuggest.enabled": true
