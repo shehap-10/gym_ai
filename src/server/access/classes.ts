@@ -1,11 +1,17 @@
 import "server-only";
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
-import { bookings, gymClasses, type GymClass } from "@/server/db/schema";
+import {
+  bookings,
+  gymClasses,
+  users,
+  type GymClass,
+} from "@/server/db/schema";
 import { AuthError, type Session } from "@/server/auth/session";
 import { uuidSchema } from "@/server/auth/validation";
 
 export type GymClassWithAvailability = GymClass & {
+  instructorEmail: string | null;
   bookedSeats: number;
   availableSeats: number;
 };
@@ -14,6 +20,7 @@ const availabilityColumns = {
   id: gymClasses.id,
   name: gymClasses.name,
   instructorId: gymClasses.instructorId,
+  instructorEmail: users.email,
   startsAt: gymClasses.startsAt,
   endsAt: gymClasses.endsAt,
   capacity: gymClasses.capacity,
@@ -41,13 +48,14 @@ export async function listAvailableClassesForActor(
     .select(availabilityColumns)
     .from(gymClasses)
     .leftJoin(bookings, confirmedBookingJoin)
+    .leftJoin(users, eq(gymClasses.instructorId, users.id))
     .where(
       and(
         eq(gymClasses.status, "SCHEDULED"),
         gt(gymClasses.startsAt, new Date()),
       ),
     )
-    .groupBy(gymClasses.id)
+    .groupBy(gymClasses.id, users.id)
     .orderBy(asc(gymClasses.startsAt));
 }
 
@@ -63,8 +71,9 @@ export async function getClassForActor(
     .select(availabilityColumns)
     .from(gymClasses)
     .leftJoin(bookings, confirmedBookingJoin)
+    .leftJoin(users, eq(gymClasses.instructorId, users.id))
     .where(eq(gymClasses.id, parsedId.data))
-    .groupBy(gymClasses.id)
+    .groupBy(gymClasses.id, users.id)
     .limit(1);
   if (!gymClass) throw new AuthError(404, "Class not found");
   return gymClass;

@@ -1,10 +1,11 @@
-export default function Home() {
-  return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-2 p-8">
-      <h1 className="text-3xl font-semibold tracking-tight">
-        Gym Management System
-      </h1>
-      <p className="text-neutral-600">Scaffold ready.</p>
-    </main>
-  );
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { getSession } from "@/server/auth/session";
+
+export const instant = false;
+
+export default async function Home() {
+  await connection();
+  const session = await getSession();
+  redirect(session ? "/dashboard" : "/login");
 }

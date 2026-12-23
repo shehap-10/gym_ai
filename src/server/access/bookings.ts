@@ -7,7 +7,9 @@ import {
   bookings,
   gymClasses,
   memberships,
+  users,
   type Booking,
+  type GymClass,
 } from "@/server/db/schema";
 import {
   assertPermission,
@@ -53,6 +55,52 @@ export async function listBookingsForActor(
     .from(bookings)
     .where(eq(bookings.memberId, actor.userId))
     .orderBy(desc(bookings.createdAt));
+}
+
+export type BookingDetail = Booking & {
+  memberEmail: string;
+  className: string;
+  classStartsAt: Date;
+  classEndsAt: Date;
+  classStatus: GymClass["status"];
+};
+
+export async function listBookingDetailsForActor(
+  actor: Session,
+  options?: { limit?: number },
+): Promise<BookingDetail[]> {
+  const db = getDb();
+  const requestedLimit = options?.limit ?? 200;
+  const limit = Number.isFinite(requestedLimit)
+    ? Math.min(Math.max(Math.trunc(requestedLimit), 1), 500)
+    : 200;
+  const base = db
+    .select({
+      id: bookings.id,
+      memberId: bookings.memberId,
+      classId: bookings.classId,
+      status: bookings.status,
+      cancelledAt: bookings.cancelledAt,
+      createdAt: bookings.createdAt,
+      updatedAt: bookings.updatedAt,
+      memberEmail: users.email,
+      className: gymClasses.name,
+      classStartsAt: gymClasses.startsAt,
+      classEndsAt: gymClasses.endsAt,
+      classStatus: gymClasses.status,
+    })
+    .from(bookings)
+    .innerJoin(gymClasses, eq(bookings.classId, gymClasses.id))
+    .innerJoin(users, eq(bookings.memberId, users.id));
+
+  if (hasPermission(actor.role, PERMISSIONS.BOOKINGS_READ_ANY)) {
+    return base.orderBy(desc(bookings.createdAt)).limit(limit);
+  }
+  assertPermission(actor, PERMISSIONS.BOOKINGS_READ_OWN);
+  return base
+    .where(eq(bookings.memberId, actor.userId))
+    .orderBy(desc(bookings.createdAt))
+    .limit(limit);
 }
 
 export async function getBookingForActor(

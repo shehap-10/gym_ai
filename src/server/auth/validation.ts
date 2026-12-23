@@ -31,3 +31,19 @@ export const idempotencyKeySchema = z
   .min(1)
   .max(255)
   .regex(/^[\x21-\x7E]+$/, "Invalid Idempotency-Key");
+
+export const memberSearchSchema = z.string().trim().max(100);
+
+export const membershipStatusFilterSchema = z.enum([
+  "ALL",
+  "ACTIVE",
+  "EXPIRED",
+  "CANCELLED",
+]);
+
+export const bookingStatusFilterSchema = z.enum([
+  "ALL",
+  "CONFIRMED",
+  "CANCELLED",
+  "ATTENDED",
+]);

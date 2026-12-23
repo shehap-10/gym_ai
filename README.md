@@ -1,6 +1,7 @@
 # Gym Management System
 
-Next.js 16 (App Router), TypeScript, PostgreSQL + Drizzle ORM, Redis, Zod.
+Next.js 16 (App Router), TypeScript, PostgreSQL + Drizzle ORM, Redis, Zod,
+Tailwind CSS v4.
 
 ## Setup
 
@@ -12,10 +13,14 @@ pnpm db:migrate
 pnpm dev
 ```
 
+`.env.local` must define `DATABASE_URL`, `REDIS_URL` and `SESSION_SECRET` (at
+least 32 characters). It is gitignored; never commit secrets.
+
 ## Commands
 
 - `pnpm lint`, `pnpm typecheck`, `pnpm test` - quality gates (never skip or weaken)
 - `pnpm verify` - runs lint, typecheck and tests in order
+- `pnpm build` - production build
 - `pnpm db:generate` - generate a migration into `drizzle/`
 - `pnpm db:migrate` - apply pending migrations
 
@@ -78,16 +83,44 @@ membership, duplicate booking and confirmed-seat capacity before inserting the
 booking and linking it to the idempotency record. Cancelled bookings release
 their seat. See `docs/handoff.md` for the migration, locking and test details.
 
+## Phase 3: Premium Web UI
+
+Server-rendered UI built with the existing Next.js App Router and Tailwind CSS
+v4, with no new dependencies. The visual system ("Forma Club OS") uses Manrope
+plus Instrument Serif italic accents, warm canvas `#f6f5ef`, ink `#13201c`, lime
+`#c7f464`, rounded cards, dark gradient feature panels and reduced-motion-aware
+animations. Reusable primitives live in `src/components/ui/`.
+
+Pages:
+
+| Route | Access | Highlights |
+| --- | --- | --- |
+| `/login` | public | Split-screen sign-in; `POST /api/auth/login`; redirects signed-in users to `/dashboard` |
+| `/dashboard` | all roles | Role-aware real metrics, 7-day booking activity, membership mix, upcoming classes/bookings, expiring plans, member progress ring |
+| `/members` | ADMIN, STAFF | Searchable directory (`?q=`), membership and booking summaries; mobile cards |
+| `/members/[memberId]` | ADMIN, STAFF | Member profile, membership history, booking history; 404 for missing/invalid IDs |
+| `/memberships` | all roles | ADMIN/STAFF: all plans, plan cards and status filters (`?status=`); MEMBER: own current plan and history |
+| `/classes` | all roles | Day-grouped schedule with live seat meter and instructor; MEMBER sees `Book class` / `Class full` / `Membership required` / `You're booked` and books via `POST /api/bookings` |
+| `/bookings` | all roles | ADMIN/STAFF: all reservations; MEMBER: own bookings; status filter/search and two-step cancellation via `DELETE /api/bookings/:bookingId` |
+
+All workspace routes live under `src/app/(app)/` with a server layout that
+requires a session and filters navigation by permission. Mutations use the
+existing same-origin API routes; UI components never receive secrets, session
+tokens or unrestricted role claims. Loading skeletons, route-level error
+retry, 404 pages, empty states and inline mutation errors are included.
+
 ## Layout
 
-- `src/app/` - routes, auth/classes/bookings API Route Handlers
-- `src/features/<domain>/` - domain Server Actions, queries, schemas and UI
-- `src/server/access/` - ownership-filtered memberships, classes and bookings
-- `src/server/auth/` - passwords, sessions, permissions, CSRF, validation
+- `src/app/` - pages, `(app)` authenticated route group, auth/classes/bookings API Route Handlers
+- `src/components/` - shared UI primitives, icons, charts and app shell
+- `src/features/<domain>/` - domain queries, helpers and UI components
+- `src/server/access/` - ownership- and RBAC-filtered members, memberships, classes, bookings and profile access
+- `src/server/auth/` - passwords, sessions, permissions, CSRF, validation and page session helper
 - `src/server/http/` - generic error responses for Route Handlers
 - `src/server/db/` - Drizzle schema, migrations metadata and lazy client
 - `src/server/redis/` - lazy client and key builders
+- `src/lib/` - formatting, membership status and class-name helpers
 - `src/proxy.ts` - security headers only; never used for authorization
-- `tests/` - Vitest database, auth, authorization, booking and concurrency tests
+- `tests/` - Vitest database, auth, authorization, booking, concurrency, UI helper and UI data tests
 
 Environment variables are documented in `.env.example` and `docs/handoff.md`.

@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/server/db";
-import { memberships, type Membership } from "@/server/db/schema";
+import { memberships, users, type Membership } from "@/server/db/schema";
 import {
   assertPermission,
   hasPermission,
@@ -30,6 +30,36 @@ export async function listMembershipsForActor(
   return db
     .select()
     .from(memberships)
+    .where(eq(memberships.memberId, actor.userId))
+    .orderBy(desc(memberships.createdAt));
+}
+
+export type MembershipDetail = Membership & { memberEmail: string };
+
+export async function listMembershipDetailsForActor(
+  actor: Session,
+): Promise<MembershipDetail[]> {
+  const db = getDb();
+  const base = db
+    .select({
+      id: memberships.id,
+      memberId: memberships.memberId,
+      planName: memberships.planName,
+      status: memberships.status,
+      startsAt: memberships.startsAt,
+      endsAt: memberships.endsAt,
+      createdAt: memberships.createdAt,
+      updatedAt: memberships.updatedAt,
+      memberEmail: users.email,
+    })
+    .from(memberships)
+    .innerJoin(users, eq(memberships.memberId, users.id));
+
+  if (hasPermission(actor.role, PERMISSIONS.MEMBERSHIPS_READ_ANY)) {
+    return base.orderBy(desc(memberships.createdAt));
+  }
+  assertPermission(actor, PERMISSIONS.MEMBERSHIPS_READ_OWN);
+  return base
     .where(eq(memberships.memberId, actor.userId))
     .orderBy(desc(memberships.createdAt));
 }
