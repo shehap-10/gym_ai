@@ -24,12 +24,17 @@ import {
   updateMemberForActor,
 } from "@/server/access/members";
 import { manageBookingForActor } from "@/server/access/bookings";
+import { createGateTokenForActor } from "@/server/access/gate";
 import {
   updateOwnProfileForActor,
 } from "@/server/access/profile";
 import { AuthError, requireSession } from "@/server/auth/session";
 
 type ActionResult = { ok: true } | { ok: false; error: string };
+
+type GateTokenResult =
+  | { ok: true; token: string; expiresAt: string }
+  | { ok: false; error: string };
 
 function stringValue(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -273,6 +278,7 @@ export async function createClassAction(
     });
     revalidatePath("/classes");
     revalidatePath("/dashboard");
+    revalidatePath("/trainer");
     return { ok: true };
   } catch (error) {
     return actionError(error);
@@ -335,6 +341,7 @@ export async function manageBookingAction(
     revalidatePath("/bookings");
     revalidatePath("/classes");
     revalidatePath("/dashboard");
+    revalidatePath("/trainer");
     return { ok: true };
   } catch (error) {
     return actionError(error);
@@ -355,5 +362,26 @@ export async function updateProfileAction(
     return { ok: true };
   } catch (error) {
     return actionError(error);
+  }
+}
+
+export async function refreshGateTokenAction(): Promise<GateTokenResult> {
+  try {
+    const session = await requireSession();
+    const result = await createGateTokenForActor(session);
+    return {
+      ok: true,
+      token: result.token,
+      expiresAt: result.expiresAt.toISOString(),
+    };
+  } catch (error) {
+    if (error instanceof AuthError) {
+      return { ok: false, error: error.message };
+    }
+    if (error instanceof ZodError) {
+      return { ok: false, error: "Invalid request" };
+    }
+    console.error(error);
+    return { ok: false, error: "Could not refresh gate token." };
   }
 }

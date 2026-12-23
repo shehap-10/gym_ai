@@ -123,8 +123,7 @@ export async function listMembersForActor(
     })
     .from(users)
     .where(and(...conditions))
-    .orderBy(desc(users.createdAt))
-    .limit(200);
+    .orderBy(desc(users.createdAt));
 
   const ids = memberRows.map((member) => member.id);
   if (ids.length === 0) return [];

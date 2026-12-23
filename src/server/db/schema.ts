@@ -32,6 +32,11 @@ export const bookingStatus = pgEnum("booking_status", [
   "CANCELLED",
   "ATTENDED",
 ]);
+export const paymentAttemptStatus = pgEnum("payment_attempt_status", [
+  "PENDING",
+  "SUCCEEDED",
+  "FAILED",
+]);
 
 export const users = pgTable(
   "users",
@@ -270,6 +275,127 @@ export const auditLogs = pgTable(
   ],
 );
 
+export const gateCheckIns = pgTable(
+  "gate_check_ins",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade", onUpdate: "cascade" }),
+    gateActorId: uuid("gate_actor_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade", onUpdate: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    membershipStatus: membershipStatus("membership_status").notNull(),
+    planName: text("plan_name").notNull(),
+    checkedInAt: timestamp("checked_in_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("gate_check_ins_member_checked_in_at_idx").on(
+      t.memberId,
+      t.checkedInAt,
+    ),
+  ],
+);
+
+export const paymentAttempts = pgTable(
+  "payment_attempts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade", onUpdate: "cascade" }),
+    membershipId: uuid("membership_id")
+      .notNull()
+      .references(() => memberships.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => membershipPlans.id, {
+        onDelete: "restrict",
+        onUpdate: "cascade",
+      }),
+    planName: text("plan_name").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    currency: text("currency").notNull().default("usd"),
+    durationDays: integer("duration_days").notNull(),
+    renewalStartsAt: timestamp("renewal_starts_at", {
+      withTimezone: true,
+    }).notNull(),
+    renewalEndsAt: timestamp("renewal_ends_at", {
+      withTimezone: true,
+    }).notNull(),
+    status: paymentAttemptStatus("status").notNull().default("PENDING"),
+    idempotencyKey: text("idempotency_key").notNull(),
+    requestHash: text("request_hash").notNull(),
+    stripeCheckoutSessionId: text("stripe_checkout_session_id"),
+    stripePaymentIntentId: text("stripe_payment_intent_id"),
+    checkoutUrl: text("checkout_url"),
+    failureReason: text("failure_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    check("payment_attempts_amount_check", sql`${t.amountCents} >= 0`),
+    check(
+      "payment_attempts_duration_check",
+      sql`${t.durationDays} > 0`,
+    ),
+    check(
+      "payment_attempts_date_range_check",
+      sql`${t.renewalEndsAt} > ${t.renewalStartsAt}`,
+    ),
+    unique("payment_attempts_member_idempotency_key_unique").on(
+      t.memberId,
+      t.idempotencyKey,
+    ),
+    uniqueIndex("payment_attempts_stripe_checkout_session_id_unique").on(
+      t.stripeCheckoutSessionId,
+    ),
+    uniqueIndex("payment_attempts_stripe_payment_intent_id_unique").on(
+      t.stripePaymentIntentId,
+    ),
+    index("payment_attempts_status_created_at_idx").on(
+      t.status,
+      t.createdAt,
+    ),
+  ],
+);
+
+export const stripeWebhookEvents = pgTable(
+  "stripe_webhook_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    stripeEventId: text("stripe_event_id").notNull().unique(),
+    eventType: text("event_type").notNull(),
+    paymentAttemptId: uuid("payment_attempt_id").references(
+      () => paymentAttempts.id,
+      { onDelete: "set null", onUpdate: "cascade" },
+    ),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("stripe_webhook_events_payment_attempt_id_idx").on(
+      t.paymentAttemptId,
+    ),
+  ],
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   sessions: many(sessions),
   memberships: many(memberships),
@@ -342,6 +468,46 @@ export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
   }),
 }));
 
+export const gateCheckInsRelations = relations(gateCheckIns, ({ one }) => ({
+  member: one(users, {
+    fields: [gateCheckIns.memberId],
+    references: [users.id],
+  }),
+  gateActor: one(users, {
+    fields: [gateCheckIns.gateActorId],
+    references: [users.id],
+  }),
+}));
+
+export const paymentAttemptsRelations = relations(
+  paymentAttempts,
+  ({ one, many }) => ({
+    member: one(users, {
+      fields: [paymentAttempts.memberId],
+      references: [users.id],
+    }),
+    membership: one(memberships, {
+      fields: [paymentAttempts.membershipId],
+      references: [memberships.id],
+    }),
+    plan: one(membershipPlans, {
+      fields: [paymentAttempts.planId],
+      references: [membershipPlans.id],
+    }),
+    webhookEvents: many(stripeWebhookEvents),
+  }),
+);
+
+export const stripeWebhookEventsRelations = relations(
+  stripeWebhookEvents,
+  ({ one }) => ({
+    paymentAttempt: one(paymentAttempts, {
+      fields: [stripeWebhookEvents.paymentAttemptId],
+      references: [paymentAttempts.id],
+    }),
+  }),
+);
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type MembershipPlan = typeof membershipPlans.$inferSelect;
@@ -351,3 +517,6 @@ export type Booking = typeof bookings.$inferSelect;
 export type BookingIdempotencyKey = typeof bookingIdempotencyKeys.$inferSelect;
 export type SessionRecord = typeof sessions.$inferSelect;
 export type AuditLog = typeof auditLogs.$inferSelect;
+export type GateCheckIn = typeof gateCheckIns.$inferSelect;
+export type PaymentAttempt = typeof paymentAttempts.$inferSelect;
+export type StripeWebhookEvent = typeof stripeWebhookEvents.$inferSelect;

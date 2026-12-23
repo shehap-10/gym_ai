@@ -341,18 +341,47 @@ export async function manageBookingForActor(
   bookingId: string,
   input: unknown,
 ): Promise<Booking> {
-  assertPermission(actor, PERMISSIONS.BOOKINGS_MANAGE);
   const id = parseBookingId(bookingId);
   const parsed = bookingActionSchema.parse(input);
+  const canManage = hasPermission(actor.role, PERMISSIONS.BOOKINGS_MANAGE);
+  const canCheckInAssigned = hasPermission(
+    actor.role,
+    PERMISSIONS.BOOKINGS_CHECK_IN_ASSIGNED,
+  );
+  if (!canManage && !canCheckInAssigned) {
+    assertPermission(actor, PERMISSIONS.BOOKINGS_MANAGE);
+  }
+  if (!canManage && parsed.action !== "check-in") {
+    throw new AuthError(403, "Forbidden");
+  }
 
   return getDb().transaction(async (tx) => {
-    const [booking] = await tx
-      .select()
-      .from(bookings)
-      .where(eq(bookings.id, id))
-      .limit(1)
-      .for("update");
-    if (!booking) throw new AuthError(404, "Booking not found");
+    let booking: Booking;
+    if (canManage) {
+      const [row] = await tx
+        .select()
+        .from(bookings)
+        .where(eq(bookings.id, id))
+        .limit(1)
+        .for("update");
+      if (!row) throw new AuthError(404, "Booking not found");
+      booking = row;
+    } else {
+      const [row] = await tx
+        .select({ booking: bookings })
+        .from(bookings)
+        .innerJoin(gymClasses, eq(bookings.classId, gymClasses.id))
+        .where(
+          and(
+            eq(bookings.id, id),
+            eq(gymClasses.instructorId, actor.userId),
+          ),
+        )
+        .limit(1)
+        .for("update");
+      if (!row) throw new AuthError(404, "Booking not found");
+      booking = row.booking;
+    }
 
     const now = new Date();
     if (parsed.action === "check-in") {

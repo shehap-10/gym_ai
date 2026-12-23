@@ -117,7 +117,9 @@ async function assertValidInstructor(
   if (
     !instructor ||
     !instructor.isActive ||
-    (instructor.role !== ROLE.ADMIN && instructor.role !== ROLE.STAFF)
+    (instructor.role !== ROLE.ADMIN &&
+      instructor.role !== ROLE.STAFF &&
+      instructor.role !== ROLE.TRAINER)
   ) {
     throw new AuthError(400, "Instructor not found or inactive");
   }

@@ -49,6 +49,10 @@ export const idempotencyKeySchema = z
   .max(255)
   .regex(/^[\x21-\x7E]+$/, "Invalid Idempotency-Key");
 
+export const renewalConfirmationSchema = z
+  .object({ confirmed: z.literal(true) })
+  .strict();
+
 export const memberSearchSchema = z.string().trim().max(100);
 
 export const membershipStatusFilterSchema = z.enum([
@@ -92,7 +96,7 @@ export const updateOwnProfileSchema = z
   })
   .strict();
 
-export const staffRoleSchema = z.enum(["ADMIN", "STAFF"]);
+export const staffRoleSchema = z.enum(["ADMIN", "STAFF", "TRAINER"]);
 
 export const createStaffSchema = z
   .object({

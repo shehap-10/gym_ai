@@ -88,17 +88,20 @@ describe("migrations", () => {
         "audit_logs",
         "booking_idempotency_keys",
         "bookings",
+        "gate_check_ins",
         "gym_classes",
         "membership_plans",
         "memberships",
+        "payment_attempts",
         "sessions",
+        "stripe_webhook_events",
         "users",
       ]);
 
       const applied = await freshPool.query<{ count: number }>(
         "select count(*)::int as count from drizzle.__drizzle_migrations",
       );
-      expect(applied.rows[0]?.count).toBe(4);
+      expect(applied.rows[0]?.count).toBe(6);
 
       const roles = await freshPool.query<{ enumlabel: string }>(
         `select e.enumlabel
@@ -110,6 +113,7 @@ describe("migrations", () => {
       expect(roles.rows.map((row) => row.enumlabel)).toEqual([
         "ADMIN",
         "STAFF",
+        "TRAINER",
         "MEMBER",
       ]);
     } finally {

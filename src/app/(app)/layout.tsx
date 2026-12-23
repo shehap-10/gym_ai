@@ -6,6 +6,7 @@ import {
   hasPermission,
   PERMISSIONS,
 } from "@/server/auth/permissions";
+import { ROLE } from "@/server/auth/roles";
 import { getSession } from "@/server/auth/session";
 
 // Every workspace screen depends on the live session and database state.
@@ -22,6 +23,15 @@ export default async function AuthenticatedLayout({
 
   const profile = await getCurrentUserProfile(session);
   const navItems: NavItem[] = [{ href: "/dashboard", label: "Dashboard", icon: "dashboard" }];
+  if (session.role === ROLE.MEMBER) {
+    navItems.push({ href: "/member", label: "Member portal", icon: "dashboard" });
+  }
+  if (session.role === ROLE.TRAINER) {
+    navItems.push({ href: "/trainer", label: "Trainer portal", icon: "dashboard" });
+  }
+  if (session.role === ROLE.ADMIN) {
+    navItems.push({ href: "/admin", label: "Admin & gate", icon: "dashboard" });
+  }
   if (hasPermission(session.role, PERMISSIONS.MEMBERSHIPS_READ_ANY)) {
     navItems.push({ href: "/members", label: "Members", icon: "members" });
   }

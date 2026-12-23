@@ -74,7 +74,7 @@ export default async function StaffPage() {
                     staffId={account.id}
                     fullName={account.fullName}
                     phone={account.phone}
-                    role={account.role as "ADMIN" | "STAFF"}
+                    role={account.role as "ADMIN" | "STAFF" | "TRAINER"}
                   />
                 </div>
               </details>

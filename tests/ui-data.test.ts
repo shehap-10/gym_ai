@@ -23,7 +23,10 @@ import { createTestUser, resetDb } from "./helpers/db";
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
-function sessionFor(user: { id: string; role: "ADMIN" | "STAFF" | "MEMBER" }): Session {
+function sessionFor(user: {
+  id: string;
+  role: "ADMIN" | "STAFF" | "TRAINER" | "MEMBER";
+}): Session {
   return { userId: user.id, role: user.role };
 }
 

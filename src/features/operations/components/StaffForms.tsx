@@ -55,6 +55,7 @@ export function CreateStaffForm() {
           Role
           <select name="role" defaultValue="STAFF" className={`${operationFieldClassName} mt-1.5`}>
             <option value="STAFF">Staff</option>
+            <option value="TRAINER">Trainer</option>
             <option value="ADMIN">Admin</option>
           </select>
         </label>
@@ -72,7 +73,7 @@ export function EditStaffForm({
   staffId: string;
   fullName: string | null;
   phone: string | null;
-  role: "ADMIN" | "STAFF";
+  role: "ADMIN" | "STAFF" | "TRAINER";
 }) {
   const action = updateStaffAction.bind(null, staffId);
   return (
@@ -88,6 +89,7 @@ export function EditStaffForm({
           Role
           <select name="role" defaultValue={role} className={`${operationFieldClassName} mt-1.5`}>
             <option value="STAFF">Staff</option>
+            <option value="TRAINER">Trainer</option>
             <option value="ADMIN">Admin</option>
           </select>
         </label>

@@ -39,7 +39,7 @@ describe("security configuration", () => {
       "object-src 'none'",
     );
     expect(values.get("Strict-Transport-Security")).toContain("max-age=");
-    expect(values.get("Permissions-Policy")).toContain("camera=()");
+    expect(values.get("Permissions-Policy")).toContain("camera=(self)");
     expect(values.get("Cross-Origin-Opener-Policy")).toBe("same-origin");
   });
 });

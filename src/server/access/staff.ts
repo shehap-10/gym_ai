@@ -57,7 +57,7 @@ export async function listStaffForActor(
   return getDb()
     .select(staffAccountColumns)
     .from(users)
-    .where(inArray(users.role, [ROLE.ADMIN, ROLE.STAFF]))
+    .where(inArray(users.role, [ROLE.ADMIN, ROLE.STAFF, ROLE.TRAINER]))
     .orderBy(desc(users.createdAt));
 }
 
@@ -70,7 +70,7 @@ export async function listInstructorsForActor(
     .from(users)
     .where(
       and(
-        inArray(users.role, [ROLE.ADMIN, ROLE.STAFF]),
+        inArray(users.role, [ROLE.ADMIN, ROLE.STAFF, ROLE.TRAINER]),
         eq(users.isActive, true),
       ),
     )
@@ -135,7 +135,7 @@ export async function updateStaffForActor(
         .where(
           and(
             eq(users.id, id),
-            inArray(users.role, [ROLE.ADMIN, ROLE.STAFF]),
+            inArray(users.role, [ROLE.ADMIN, ROLE.STAFF, ROLE.TRAINER]),
           ),
         )
         .limit(1)
@@ -186,7 +186,7 @@ export async function setStaffActiveForActor(
       .where(
         and(
           eq(users.id, id),
-          inArray(users.role, [ROLE.ADMIN, ROLE.STAFF]),
+          inArray(users.role, [ROLE.ADMIN, ROLE.STAFF, ROLE.TRAINER]),
         ),
       )
       .limit(1)

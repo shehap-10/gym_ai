@@ -29,6 +29,20 @@
       "when": 1798038749897,
       "tag": "0003_light_omega_sentinel",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798043155327,
+      "tag": "0004_lovely_blindfold",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798043283781,
+      "tag": "0005_aspiring_slapstick",
+      "breakpoints": true
     }
   ]
 }

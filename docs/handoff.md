@@ -13,6 +13,170 @@ role-specific management UI, audit logging and the migration required for
 membership plans and staff/member administration. Phase 5 adds infrastructure
 hardening and browser security headers after an independent five-track audit.
 
+## Phase 4 Demo Portals — `feat/demo-portals`
+
+Date: 2026-12-23
+Status: implementation complete on `feat/demo-portals`; verification and
+commit remain pending.
+
+### Implemented Portals
+
+#### MEMBER — `/member`
+
+- Server-authorized membership status, plan, start date and expiration.
+- Active, upcoming, expired, suspended and cancelled status presentation.
+- A 60-second HMAC-signed rotating gate token, countdown, automatic refresh,
+  copy/manual token and QR display.
+- Own upcoming bookings and booking history using the existing booking API,
+  capacity checks, idempotency keys and cancellation flow.
+- Available class browsing and booking through existing `BookClassButton`.
+- Explicit-confirmation Stripe test-mode renewal with server-calculated plan
+  amount and renewal period.
+
+#### TRAINER — `/trainer`
+
+- Trainer identity is derived only from the authenticated session.
+- Assigned classes are filtered by `gym_classes.instructor_id` in the database
+  query.
+- Upcoming/completed classes show capacity, times, details and roster status.
+- Trainer check-in uses the existing booking mutation and is restricted to
+  bookings for classes assigned to the authenticated trainer.
+- Unassigned class and booking access returns `404`.
+
+#### ADMIN — `/admin`
+
+- Split view for searchable/filterable/paginated member management and live
+  gate validation.
+- Member table displays plan, effective membership status, start and expiration
+  dates, with links to existing member details.
+- Camera QR scanning and manual token paste use the same server gate endpoint.
+- Recent gate check-ins are backed by PostgreSQL.
+
+### QR Gate Integration
+
+The current repository branch/history did not contain a prior QR gate
+implementation or `requireGate()`. The gate boundary was added as
+`requireGate()` and requires `GATE_VALIDATE`, currently granted only to
+`ADMIN`.
+
+- Member gate tokens are signed with `SESSION_SECRET`, contain a member ID,
+  random nonce and a 60-second expiry.
+- Token generation is permission-gated and derives the member from the session.
+- Redis caches generated tokens and uses `SET NX` replay protection.
+- Redis failures are explicitly logged and PostgreSQL uniqueness on
+  `gate_check_ins.token_hash` remains the fallback replay boundary.
+- Gate validation verifies signature, expiry, active/current membership,
+  member activation, replay and audit logging in one transaction.
+- The gate endpoint is `POST /api/gate/validate`; it requires same-origin,
+  authentication and `requireGate()`.
+
+### Stripe Renewal Architecture
+
+- `POST /api/payments/renew` requires same-origin, member session,
+  `MEMBERSHIPS_RENEW_OWN`, a strict `Idempotency-Key`, and
+  `{ confirmed: true }`.
+- Amount, plan, duration and renewal dates are read/calculated only on the
+  server.
+- Stripe Checkout Sessions are created with a Stripe idempotency key derived
+  from the PostgreSQL payment attempt ID.
+- `payment_attempts` enforces unique `(member_id, idempotency_key)`,
+  Checkout Session references and Payment Intent references.
+- `stripe_webhook_events` provides unique Stripe event delivery tracking.
+- Verified `checkout.session.completed`,
+  `checkout.session.async_payment_succeeded`,
+  `checkout.session.async_payment_failed` and `checkout.session.expired`
+  events process through database transactions.
+- Successful processing locks the payment attempt and membership, updates
+  membership dates once, marks the payment succeeded and writes the audit row
+  atomically.
+- Duplicate/concurrent webhook delivery is serialized by the payment attempt
+  row lock and event uniqueness.
+- Failed/pending payments never update membership dates.
+- A failed attempt requires a fresh logical idempotency key for a retry.
+- No automatic recurring charges or recurring-payment consent are implemented.
+
+### RBAC and IDOR
+
+- `TRAINER` was added to the role enum and explicit permission matrix.
+- Trainer permissions are limited to assigned-class reads and assigned-class
+  check-in.
+- Trainer class and roster queries filter `gym_classes.instructor_id` at the
+  database query level.
+- Trainer check-in uses the booking ID but resolves the assigned class from
+  the authenticated trainer session; it does not trust a class or trainer ID.
+- Member renewal, QR generation and booking operations derive member identity
+  from the session.
+- Admin gate validation uses `requireGate()` and is separate from frontend
+  presentation checks.
+
+### Demo Seed and Credentials
+
+`pnpm db:seed` is development/test-only and requires `DEMO_SEED_ENABLED=true`.
+The seed uses existing Argon2 password hashing and upserts one reusable
+account per role:
+
+- ADMIN: `admin@demo.local` / `Demo-Admin-123!`
+- TRAINER: `trainer@demo.local` / `Demo-Trainer-123!`
+- MEMBER: `member@demo.local` / `Demo-Member-123!`
+
+The seed creates a 30-day active demo plan/membership, two trainer-assigned
+classes and a confirmed member booking for the upcoming class. It is
+idempotent and does not create production passwords.
+
+Setup:
+
+1. Copy `.env.example` to `.env.local` and replace infrastructure placeholders.
+2. Set `NODE_ENV=development`, `DEMO_SEED_ENABLED=true`, and the demo values.
+3. Run `pnpm db:migrate`.
+4. Run `NODE_ENV=development pnpm db:seed`.
+5. Configure `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `APP_URL`.
+
+For local Stripe test-mode webhooks, forward Stripe CLI events to
+`http://localhost:3000/api/stripe/webhook`.
+
+### Database Changes
+
+- Migration `drizzle/0004_lovely_blindfold.sql`
+  - Adds `TRAINER` to `user_role`.
+  - Adds `gate_check_ins` with token hash uniqueness and audit-friendly
+    member/actor references.
+- Migration `drizzle/0005_aspiring_slapstick.sql`
+  - Adds `payment_attempt_status`.
+  - Adds `payment_attempts` with server-calculated renewal fields, idempotency
+    key uniqueness and Stripe reference uniqueness.
+  - Adds `stripe_webhook_events` with unique event IDs and processing state.
+
+`DATABASE_URL=... pnpm db:generate` reports no schema changes after the
+migrations.
+
+### Automated Verification
+
+Executed successfully:
+
+- `pnpm verify` — lint, typecheck and test passed.
+- `pnpm test` — 14 test files, 74 tests passed.
+- `pnpm build` — production Next.js build passed.
+- `pnpm db:generate` — no schema changes.
+- Payment tests cover ten concurrent same-key renewal requests, repeated
+  idempotency keys, duplicate/concurrent webhook delivery, application
+  interruption/retry, failed payment/retry and exactly one extension.
+- Gate tests cover expiry, replay, trainer cross-class IDOR and Redis outage
+  fallback to PostgreSQL replay protection.
+- Seed test verifies idempotent one-account-per-role behavior and related demo
+  data.
+
+### Remaining Limitations
+
+- The current repository did not contain the referenced Phase 3 QR gate or
+  `requireGate()`, so the gate workflow was implemented on this branch rather
+  than reused from a prior merged implementation.
+- Stripe was exercised with the SDK and fake Checkout client in tests; this
+  environment did not execute a real Stripe CLI webhook/session.
+- Camera QR scanning is implemented with `html5-qrcode`, but browser camera
+  end-to-end automation was not run.
+- Production ingress, TLS, trusted proxy and managed Stripe/Redis/PostgreSQL
+  deployment remain environment-specific.
+
 ## Phase 5 Security Audit
 
 Five independent security-review tracks covered authentication/session
