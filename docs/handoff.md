@@ -2,15 +2,15 @@
 
 Date: 2026-12-23
 Branch: `feat/gym-operations`
-Status: Phase 4 implemented in the working tree and ready for final Git review.
+Status: Phase 4 implemented, verified and committed on `feat/gym-operations`.
 
 ## Current State
 
 Phase 1 authentication/RBAC/IDOR, Phase 2 booking concurrency/idempotency and
 Phase 3 premium UI remain intact. Phase 4 adds server-side gym operations,
 role-specific management UI, audit logging and the migration required for
-membership plans and staff/member administration. The branch is prepared for
-final Git review and integration.
+membership plans and staff/member administration. The implementation is
+committed and ready for integration review.
 
 ## Completed Phase 4 Work
 
@@ -155,12 +155,14 @@ was absent; it succeeded with the local compose database URL.
 ## Git and Integration
 
 - Current branch: `feat/gym-operations`
+- Implementation commit: `8111e15` (`feat: complete gym operations`)
 - Existing branch protection: never commit directly to `main`.
-- The branch was already created before this session.
-- Current changes are uncommitted and must be reviewed before commit.
+- The branch was already created before this session and is clean after commit.
 - Commit completed work using conventional commits and the required
   Copilot co-author trailer.
-- Push the branch if the configured remote permits it.
+- Push was attempted to `origin`; GitHub rejected the configured HTTPS
+  credentials (`Invalid username or token`). The local commit remains
+  available for a later authenticated push.
 - Open the approved PR/workflow for integration into `main`.
 
 ## Remaining Work for Phase 5
