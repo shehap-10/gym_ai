@@ -2,7 +2,8 @@
 
 Date: 2026-12-23
 Branch: `feat/gym-operations`
-Status: Phase 5 security hardening implemented on `feat/security-hardening`.
+Status: Phase 5 security hardening implemented and committed on
+`feat/security-hardening`.
 
 ## Current State
 
@@ -236,8 +237,9 @@ was absent; it succeeded with the local compose database URL.
 
 - Current branch: `feat/security-hardening`
 - Phase 4 implementation commit: `8111e15` (`feat: complete gym operations`)
+- Phase 5 security commit: `7d8dce0`
 - Existing branch protection: never commit directly to `main`.
-- Phase 5 security fixes are ready for commit on this branch.
+- The branch is clean after the security commit.
 - Commit completed work using conventional commits and the required
   Copilot co-author trailer.
 - Open the approved PR/workflow for integration into `main`.
