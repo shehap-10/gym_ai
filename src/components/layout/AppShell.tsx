@@ -16,6 +16,7 @@ import {
 } from "@/components/icons";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
+import { buttonClassName } from "@/components/ui/button-styles";
 import { cn } from "@/lib/cn";
 import { formatRole } from "@/lib/format";
 
@@ -308,7 +309,11 @@ export function AppShell({
                 type="button"
                 onClick={() => setMobileOpen(true)}
                 aria-label="Open navigation"
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#e4e2d9] bg-white text-[#13201c] shadow-sm transition hover:bg-[#f1f0e9] lg:hidden"
+                className={buttonClassName({
+                  variant: "secondary",
+                  size: "icon",
+                  className: "shadow-sm lg:hidden",
+                })}
               >
                 <MenuIcon className="h-5 w-5" />
               </button>

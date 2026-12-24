@@ -7,9 +7,16 @@
   --color-ink: #13201c;
   --color-ink-soft: #1b2d27;
   --color-lime: #c7f464;
+  --color-lime-hover: #d3f884;
+  --color-lime-pressed: #b4e44f;
   --color-canvas: #f6f5ef;
   --color-line: #e4e2d9;
+  --color-line-hover: #cfccc0;
   --color-muted: #6b7771;
+  --color-danger: #a5432c;
+  --color-danger-soft: #fff7f4;
+  --color-danger-line: #f0d0c8;
+  --color-danger-hover: #fdece6;
 }
 
 :root {

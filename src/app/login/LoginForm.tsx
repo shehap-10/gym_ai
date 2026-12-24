@@ -122,7 +122,7 @@ export function LoginForm() {
             onClick={() => setShowPassword((visible) => !visible)}
             aria-label={showPassword ? "Hide password" : "Show password"}
             aria-pressed={showPassword}
-            className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl text-[#7f8b85] transition hover:bg-[#f1f0e9] hover:text-[#13201c]"
+            className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted transition hover:bg-canvas hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime focus-visible:ring-offset-2"
           >
             {showPassword ? (
               <EyeOffIcon className="h-[18px] w-[18px]" />
@@ -136,7 +136,7 @@ export function LoginForm() {
       <button
         type="submit"
         disabled={submitting}
-        className="group flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#13201c] text-sm font-semibold text-white shadow-[0_18px_35px_-20px_rgba(19,32,28,0.9)] transition hover:bg-[#1f332c] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70"
+        className="group flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-ink text-sm font-semibold text-white shadow-[0_18px_35px_-20px_rgba(19,32,28,0.9)] transition hover:bg-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime focus-visible:ring-offset-2 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70"
       >
         {submitting ? (
           <>

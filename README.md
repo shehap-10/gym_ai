@@ -1,132 +1,153 @@
-# Gym Management System
+# Forma Gym Management System
 
-Next.js 16 (App Router), TypeScript, PostgreSQL + Drizzle ORM, Redis, Zod,
-Tailwind CSS v4.
+Forma is a full-stack gym operations platform for administrators, staff,
+trainers, and members. It combines membership management, class scheduling,
+booking workflows, attendance, gate access, and test-mode Stripe renewals in
+one role-aware web application.
 
-## Setup
+This project was built as a portfolio-ready example of a production-oriented
+Next.js application with server-side authorization and database concurrency
+controls.
+
+## Highlights
+
+- Role-based dashboards for `ADMIN`, `STAFF`, `TRAINER`, and `MEMBER`
+- Server-side RBAC and ownership checks on every protected operation
+- Membership plans, status changes, renewals, and expiration tracking
+- Class scheduling, instructor assignment, capacity, and live availability
+- Concurrent-safe booking creation, cancellation, rescheduling, and check-in
+- Argon2id passwords, opaque sessions, same-origin CSRF checks, and secure cookies
+- Rotating QR gate tokens with replay protection
+- Stripe test-mode membership checkout and verified webhook processing
+- PostgreSQL transactions, Drizzle ORM, Redis, Zod validation, and audit logs
+- Responsive server-rendered UI with reusable Tailwind CSS components
+
+## Tech stack
+
+- Next.js 16 App Router and React 19
+- TypeScript
+- Tailwind CSS v4
+- PostgreSQL 17 and Drizzle ORM
+- Redis
+- Zod
+- Stripe test mode
+- Vitest
+- Docker Compose
+
+## Prerequisites
+
+Install these tools before starting:
+
+- Node.js 22 or newer
+- pnpm 10 or newer
+- Docker with Docker Compose
+
+## Local installation
+
+1. Clone the repository:
+
+   ```bash
+   git clone https://github.com/shehap-10/gym_ai.git
+   cd gym_ai
+   ```
+
+2. Install dependencies:
+
+   ```bash
+   pnpm install
+   ```
+
+3. Create your local environment file:
+
+   ```bash
+   cp .env.example .env.local
+   ```
+
+4. Edit `.env.local` and replace every `replace-with-*` placeholder with a
+   strong local value. The required values are:
+
+   - `DATABASE_URL`
+   - `REDIS_URL`
+   - `SESSION_SECRET` — at least 32 characters
+   - `POSTGRES_PASSWORD`
+   - `APP_DATABASE_PASSWORD`
+   - `REDIS_PASSWORD`
+
+   Do not commit `.env.local`.
+
+5. Start PostgreSQL and Redis:
+
+   ```bash
+   docker compose --env-file .env.local up -d --wait
+   ```
+
+6. Apply database migrations:
+
+   ```bash
+   pnpm db:migrate
+   ```
+
+7. Start the development server:
+
+   ```bash
+   pnpm dev
+   ```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+## Optional demo data
+
+Demo seeding is disabled by default. To create local demo accounts and sample
+data, set `DEMO_SEED_ENABLED=true` in `.env.local`, replace the demo passwords,
+and run:
 
 ```bash
-cp .env.example .env.local
-docker compose up -d --wait
-pnpm install
-pnpm db:migrate
-pnpm dev
+NODE_ENV=development pnpm db:seed
 ```
 
-`.env.local` must define `DATABASE_URL`, `REDIS_URL` and `SESSION_SECRET` (at
-least 32 characters). It is gitignored; never commit secrets.
+The seed is development/test-only and cannot run in production.
 
-Compose requires strong `POSTGRES_PASSWORD`, `APP_DATABASE_PASSWORD` and
-`REDIS_PASSWORD` values. The example file contains placeholders only.
-PostgreSQL and Redis listen on loopback (`127.0.0.1`) for local development;
-do not publish them to the internet. The bootstrap PostgreSQL role is separate
-from the non-superuser application role used by `DATABASE_URL`.
+## Quality checks
 
-## Commands
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
 
-- `pnpm lint`, `pnpm typecheck`, `pnpm test` - quality gates (never skip or weaken)
-- `pnpm verify` - runs lint, typecheck and tests in order
-- `pnpm build` - production build
-- `pnpm db:generate` - generate a migration into `drizzle/`
-- `pnpm db:migrate` - apply pending migrations
+Run all lint, typecheck, and test checks together:
 
-Tests require PostgreSQL. Locally run `docker compose up -d --wait`; CI provides
-the configured service container. The test setup applies pending migrations to
-`DATABASE_URL`, and the migration test creates and drops a temporary database
-(the database role therefore needs `CREATEDB`; the compose and CI roles do).
+```bash
+pnpm verify
+```
 
-## Phase 1: Core Schema and Authentication
+Tests require PostgreSQL. The test setup applies the migrations to the database
+configured by `DATABASE_URL`.
 
-Tables: `users`, `sessions`, `memberships`, `gym_classes`, `bookings`. See
-`drizzle/` for the generated migrations and `docs/handoff.md` for the schema,
-indexes and constraints.
+## Project structure
 
-- Passwords are hashed with Argon2id (`@node-rs/argon2`).
-- Sessions are opaque random tokens; only an HMAC-SHA256 hash is stored in
-  `sessions`. The raw token is sent only in an `HttpOnly`, `SameSite=Lax`,
-  `Secure`-in-production cookie.
-- `POST /api/auth/login` and `POST /api/auth/logout` require a same-origin
-  `Origin` header. Invalid credentials return a generic `401`.
-- Server code authenticates with `getSession()` / `requirePermission()` and
-  authorizes with the explicit permission matrix in
-  `src/server/auth/permissions.ts`.
-- Member resource access goes through `src/server/access/` functions that filter
-  by the session's `userId` in the database query. Client-supplied user or
-  member IDs are never trusted.
+```text
+src/app/                 Next.js pages and API route handlers
+src/components/          Shared UI components, icons, charts, and app shell
+src/features/            Domain-specific UI and helpers
+src/server/access/       RBAC and ownership-filtered database access
+src/server/auth/         Authentication, sessions, permissions, and validation
+src/server/db/           Drizzle schema and database client
+src/server/payments/     Stripe checkout and webhook integration
+src/server/redis/        Redis client and key helpers
+drizzle/                 Generated database migrations
+tests/                   Authentication, authorization, concurrency, and UI tests
+```
 
-| Permission | ADMIN | STAFF | MEMBER |
-| --- | --- | --- | --- |
-| `users:manage` | yes | no | no |
-| `memberships:read:any` | yes | yes | no |
-| `memberships:read:own` | no | no | yes |
-| `memberships:manage` | yes | no | no |
-| `bookings:read:any` | yes | yes | no |
-| `bookings:read:own` | no | no | yes |
-| `bookings:create:own` | no | no | yes |
-| `bookings:cancel:own` | no | no | yes |
-| `bookings:manage` | yes | yes | no |
-| `classes:manage` | yes | yes | no |
+## Security notes
 
-## Phase 2: Class Booking
+- Never commit `.env`, `.env.local`, credentials, Stripe keys, or session secrets.
+- PostgreSQL and Redis are bound to loopback for local Docker Compose usage.
+- Production deployments must use private networking, managed secrets, HTTPS,
+  and a trusted reverse proxy.
+- Stripe keys and webhook secrets are server-only.
 
-Backend endpoints (all require a valid session):
+## License
 
-- `GET /api/classes` - available scheduled classes with capacity, booked seats
-  and available seats.
-- `GET /api/classes/:classId` - class details with seat availability.
-- `GET /api/bookings` - members see only their own bookings; staff/admin see all.
-- `POST /api/bookings` - member booking; requires `Origin` and `Idempotency-Key`
-  headers and body `{ "gymClassId": "<uuid>" }`. Only `MEMBER` accounts with an
-  active, current membership can book.
-- `GET /api/bookings/:bookingId` - ownership-filtered booking lookup.
-- `DELETE /api/bookings/:bookingId` - cancel a booking; requires same-origin
-  `Origin` header. Members can cancel only their own; staff/admin can cancel any.
-
-Booking creation runs in a PostgreSQL transaction, claims the idempotency key
-(`booking_idempotency_keys` unique per member, operation and key), locks the
-class row with `SELECT ... FOR UPDATE`, then validates class availability,
-membership, duplicate booking and confirmed-seat capacity before inserting the
-booking and linking it to the idempotency record. Cancelled bookings release
-their seat. See `docs/handoff.md` for the migration, locking and test details.
-
-## Phase 3: Premium Web UI
-
-Server-rendered UI built with the existing Next.js App Router and Tailwind CSS
-v4, with no new dependencies. The visual system ("Forma Club OS") uses Manrope
-plus Instrument Serif italic accents, warm canvas `#f6f5ef`, ink `#13201c`, lime
-`#c7f464`, rounded cards, dark gradient feature panels and reduced-motion-aware
-animations. Reusable primitives live in `src/components/ui/`.
-
-Pages:
-
-| Route | Access | Highlights |
-| --- | --- | --- |
-| `/login` | public | Split-screen sign-in; `POST /api/auth/login`; redirects signed-in users to `/dashboard` |
-| `/dashboard` | all roles | Role-aware real metrics, 7-day booking activity, membership mix, upcoming classes/bookings, expiring plans, member progress ring |
-| `/members` | ADMIN, STAFF | Searchable directory (`?q=`), membership and booking summaries; mobile cards |
-| `/members/[memberId]` | ADMIN, STAFF | Member profile, membership history, booking history; 404 for missing/invalid IDs |
-| `/memberships` | all roles | ADMIN/STAFF: all plans, plan cards and status filters (`?status=`); MEMBER: own current plan and history |
-| `/classes` | all roles | Day-grouped schedule with live seat meter and instructor; MEMBER sees `Book class` / `Class full` / `Membership required` / `You're booked` and books via `POST /api/bookings` |
-| `/bookings` | all roles | ADMIN/STAFF: all reservations; MEMBER: own bookings; status filter/search and two-step cancellation via `DELETE /api/bookings/:bookingId` |
-
-All workspace routes live under `src/app/(app)/` with a server layout that
-requires a session and filters navigation by permission. Mutations use the
-existing same-origin API routes; UI components never receive secrets, session
-tokens or unrestricted role claims. Loading skeletons, route-level error
-retry, 404 pages, empty states and inline mutation errors are included.
-
-## Layout
-
-- `src/app/` - pages, `(app)` authenticated route group, auth/classes/bookings API Route Handlers
-- `src/components/` - shared UI primitives, icons, charts and app shell
-- `src/features/<domain>/` - domain queries, helpers and UI components
-- `src/server/access/` - ownership- and RBAC-filtered members, memberships, classes, bookings and profile access
-- `src/server/auth/` - passwords, sessions, permissions, CSRF, validation and page session helper
-- `src/server/http/` - generic error responses for Route Handlers
-- `src/server/db/` - Drizzle schema, migrations metadata and lazy client
-- `src/server/redis/` - lazy client and key builders
-- `src/lib/` - formatting, membership status and class-name helpers
-- `src/proxy.ts` - security headers only; never used for authorization
-- `tests/` - Vitest database, auth, authorization, booking, concurrency, UI helper and UI data tests
-
-Environment variables are documented in `.env.example` and `docs/handoff.md`.
+This project is licensed under the [MIT License](LICENSE).

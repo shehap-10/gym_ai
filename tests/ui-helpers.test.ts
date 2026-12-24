@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buttonClassName } from "@/components/ui/button-styles";
 import { getClassActionState } from "@/features/classes/booking-state";
 import {
   formatCount,
@@ -70,6 +71,23 @@ describe("class action state helper", () => {
         availableSeats: 1,
       }),
     ).toEqual({ alreadyBooked: false, disabledReason: null });
+  });
+
+});
+
+describe("button style helper", () => {
+  it("uses semantic variants and a consistent focus treatment", () => {
+    const primary = buttonClassName({ variant: "primary" });
+    const danger = buttonClassName({ variant: "danger" });
+
+    expect(primary).toContain("bg-ink");
+    expect(primary).toContain("focus-visible:ring-lime");
+    expect(danger).toContain("text-danger");
+    expect(danger).toContain("border-danger-line");
+  });
+
+  it("supports icon-sized controls", () => {
+    expect(buttonClassName({ size: "icon" })).toContain("h-10 w-10 p-0");
   });
 });
 
