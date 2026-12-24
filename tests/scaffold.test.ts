@@ -3,12 +3,12 @@ import { ROLE, roleSchema } from "../src/server/auth/roles";
 import { redisKeys } from "../src/server/redis/keys";
 
 describe("roles and cache keys", () => {
-  it("accepts only the initial roles", () => {
+  it("accepts the application roles", () => {
     expect(roleSchema.parse(ROLE.ADMIN)).toBe("ADMIN");
     expect(roleSchema.parse(ROLE.STAFF)).toBe("STAFF");
     expect(roleSchema.parse(ROLE.MEMBER)).toBe("MEMBER");
+    expect(roleSchema.parse(ROLE.TRAINER)).toBe("TRAINER");
     expect(roleSchema.safeParse("OWNER").success).toBe(false);
-    expect(roleSchema.safeParse("TRAINER").success).toBe(false);
   });
 
   it("scopes user keys by user id", () => {

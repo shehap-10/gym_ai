@@ -30,6 +30,7 @@ export async function login(input: unknown): Promise<Session> {
       id: users.id,
       role: users.role,
       passwordHash: users.passwordHash,
+      isActive: users.isActive,
     })
     .from(users)
     .where(eq(users.email, email))
@@ -39,7 +40,7 @@ export async function login(input: unknown): Promise<Session> {
     ? await verifyPassword(user.passwordHash, password)
     : await verifyPassword(DUMMY_PASSWORD_HASH, password);
 
-  if (!user || !passwordValid) {
+  if (!user || !user.isActive || !passwordValid) {
     throw new AuthError(401, INVALID_CREDENTIALS);
   }
 

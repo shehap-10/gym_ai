@@ -10,7 +10,7 @@ const globalForDb = globalThis as typeof globalThis & {
 };
 
 function createDb() {
-  const pool = new Pool({ connectionString: getEnv().DATABASE_URL });
+  const pool = new Pool({ connectionString: getEnv().DATABASE_URL, max: 20 });
   globalForDb.gymPool = pool;
   return drizzle(pool, { schema });
 }

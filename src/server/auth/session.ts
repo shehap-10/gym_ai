@@ -13,9 +13,11 @@ export type Session = {
   role: Role;
 };
 
+export type ErrorStatus = 400 | 401 | 403 | 404 | 409;
+
 export class AuthError extends Error {
   constructor(
-    readonly status: 401 | 403 | 404,
+    readonly status: ErrorStatus,
     message: string,
   ) {
     super(message);
@@ -101,6 +103,7 @@ export async function validateSessionToken(
         eq(sessions.tokenHash, hashSessionToken(token)),
         isNull(sessions.revokedAt),
         gt(sessions.expiresAt, now),
+        eq(users.isActive, true),
       ),
     )
     .limit(1);

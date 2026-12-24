@@ -85,17 +85,23 @@ describe("migrations", () => {
         "select tablename from pg_tables where schemaname = 'public' order by tablename",
       );
       expect(tables.rows.map((row) => row.tablename)).toEqual([
+        "audit_logs",
+        "booking_idempotency_keys",
         "bookings",
+        "gate_check_ins",
         "gym_classes",
+        "membership_plans",
         "memberships",
+        "payment_attempts",
         "sessions",
+        "stripe_webhook_events",
         "users",
       ]);
 
       const applied = await freshPool.query<{ count: number }>(
         "select count(*)::int as count from drizzle.__drizzle_migrations",
       );
-      expect(applied.rows[0]?.count).toBe(2);
+      expect(applied.rows[0]?.count).toBe(6);
 
       const roles = await freshPool.query<{ enumlabel: string }>(
         `select e.enumlabel
@@ -107,6 +113,7 @@ describe("migrations", () => {
       expect(roles.rows.map((row) => row.enumlabel)).toEqual([
         "ADMIN",
         "STAFF",
+        "TRAINER",
         "MEMBER",
       ]);
     } finally {
@@ -359,6 +366,9 @@ describe("database schema constraints", () => {
       gym_classes_status_starts_at_idx: "(status, starts_at)",
       sessions_user_id_expires_at_idx: "(user_id, expires_at)",
       sessions_expires_at_idx: "(expires_at)",
+      booking_idempotency_keys_booking_id_idx: "(booking_id)",
+      booking_idempotency_keys_member_operation_key_unique:
+        "(member_id, operation, key)",
     };
 
     for (const [name, columns] of Object.entries(expected)) {
@@ -377,5 +387,11 @@ describe("database schema constraints", () => {
       "UNIQUE INDEX",
     );
     expect(indexes.get("bookings_active_member_class_idx")).toContain("WHERE");
+    expect(
+      indexes.get("booking_idempotency_keys_member_operation_key_unique"),
+    ).toContain("UNIQUE INDEX");
+    expect(
+      indexes.get("booking_idempotency_keys_booking_id_idx"),
+    ).toContain("UNIQUE INDEX");
   });
 });

@@ -15,6 +15,34 @@
       "when": 1798030328358,
       "tag": "0001_neat_speed_demon",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798033795830,
+      "tag": "0002_last_korg",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798038749897,
+      "tag": "0003_light_omega_sentinel",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798043155327,
+      "tag": "0004_lovely_blindfold",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798043283781,
+      "tag": "0005_aspiring_slapstick",
+      "breakpoints": true
     }
   ]
 }

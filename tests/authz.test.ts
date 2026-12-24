@@ -50,7 +50,8 @@ vi.mock("next/headers", async () => {
 import { cookieJar } from "./helpers/cookie-jar";
 
 const now = new Date();
-const oneHourLater = new Date(now.getTime() + 60 * 60 * 1000);
+const twoHoursLater = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+const threeHoursLater = new Date(now.getTime() + 3 * 60 * 60 * 1000);
 const oneMonthLater = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
 
 async function seed() {
@@ -89,8 +90,8 @@ async function seed() {
     .values({
       name: "Yoga",
       instructorId: staff.id,
-      startsAt: now,
-      endsAt: oneHourLater,
+      startsAt: twoHoursLater,
+      endsAt: threeHoursLater,
       capacity: 10,
     })
     .returning();
@@ -98,8 +99,8 @@ async function seed() {
     .insert(gymClasses)
     .values({
       name: "Pilates",
-      startsAt: oneHourLater,
-      endsAt: oneMonthLater,
+      startsAt: twoHoursLater,
+      endsAt: threeHoursLater,
       capacity: 10,
     })
     .returning();
@@ -185,6 +186,8 @@ describe("role permissions", () => {
       PERMISSIONS.BOOKINGS_READ_OWN,
       PERMISSIONS.BOOKINGS_CREATE_OWN,
       PERMISSIONS.BOOKINGS_CANCEL_OWN,
+      PERMISSIONS.GATE_QR_CREATE_OWN,
+      PERMISSIONS.MEMBERSHIPS_RENEW_OWN,
     ]);
     expect(ROLE_PERMISSIONS[ROLE.STAFF]).not.toContain(
       PERMISSIONS.USERS_MANAGE,
@@ -306,24 +309,36 @@ describe("ownership and IDOR protection", () => {
     const data = await seed();
 
     await expect(
-      createBookingForActor(data.memberASession, {
-        gymClassId: data.classTwo.id,
-        memberId: data.memberB.id,
-      }),
+      createBookingForActor(
+        data.memberASession,
+        {
+          gymClassId: data.classTwo.id,
+          memberId: data.memberB.id,
+        },
+        crypto.randomUUID(),
+      ),
     ).rejects.toBeInstanceOf(ZodError);
     await expect(
-      createBookingForActor(data.memberASession, {
-        gymClassId: data.classTwo.id,
-        userId: data.memberB.id,
-      }),
+      createBookingForActor(
+        data.memberASession,
+        {
+          gymClassId: data.classTwo.id,
+          userId: data.memberB.id,
+        },
+        crypto.randomUUID(),
+      ),
     ).rejects.toBeInstanceOf(ZodError);
 
     const beforeInjection = await getDb().select().from(bookings);
     expect(beforeInjection).toHaveLength(2);
 
-    const created = await createBookingForActor(data.memberASession, {
-      gymClassId: data.classTwo.id,
-    });
+    const created = await createBookingForActor(
+      data.memberASession,
+      {
+        gymClassId: data.classTwo.id,
+      },
+      crypto.randomUUID(),
+    );
     expect(created.memberId).toBe(data.memberA.id);
     expect(created.classId).toBe(data.classTwo.id);
     expect(created.status).toBe("CONFIRMED");
@@ -385,9 +400,13 @@ describe("ownership and IDOR protection", () => {
     expect(cancelled.status).toBe("CANCELLED");
     expect(cancelled.memberId).toBe(data.memberA.id);
 
-    const rebooked = await createBookingForActor(data.memberASession, {
-      gymClassId: data.classOne.id,
-    });
+    const rebooked = await createBookingForActor(
+      data.memberASession,
+      {
+        gymClassId: data.classOne.id,
+      },
+      crypto.randomUUID(),
+    );
     expect(rebooked.memberId).toBe(data.memberA.id);
     expect(rebooked.status).toBe("CONFIRMED");
 
