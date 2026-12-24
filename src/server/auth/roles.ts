@@ -1,11 +1,12 @@
 import { z } from "zod";
 
-const roleValues = ["ADMIN", "TRAINER", "MEMBER"] as const;
+const roleValues = ["ADMIN", "STAFF", "TRAINER", "MEMBER"] as const;
 
 export const ROLE = {
   ADMIN: roleValues[0],
-  TRAINER: roleValues[1],
-  MEMBER: roleValues[2],
+  STAFF: roleValues[1],
+  TRAINER: roleValues[2],
+  MEMBER: roleValues[3],
 } as const;
 
 export const ROLES = roleValues;
